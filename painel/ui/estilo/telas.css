@@ -1,0 +1,50 @@
+.lateral { display: flex; flex-direction: column; gap: var(--e5); padding: 0 var(--e3) var(--e4); background: var(--lateral); color: #fff; min-block-size: 0; }
+.lateral h1 { font-size: 16px; padding: 0 var(--e3); line-height: var(--barra); margin-block-end: calc(-1 * var(--e2)); }
+.lateral h1, .topo, .topo > div:first-child * { user-select: none; }
+.lateral ul { flex: 1; overflow: auto; display: grid; gap: 2px; align-content: start; }
+.lateral .vazia { flex: 1; padding: 0 var(--e3); color: #c6dcd5; }
+.lateral .bt { background: rgb(255 255 255 / .1); border-color: transparent; color: #fff; }
+@media (hover: hover) { .lateral .bt:not(:disabled):hover { background: rgb(255 255 255 / .18); } }
+.lateral .botoes { display: grid; gap: var(--e2); }
+.lateral .bt { justify-content: flex-start; }
+.lateral .botoes :focus-visible, .celular:focus-visible { outline-color: #fff; }
+
+main { display: flex; flex-direction: column; min-inline-size: 0; min-block-size: 0; }
+.topo { display: flex; align-items: center; justify-content: space-between; gap: var(--e4); block-size: var(--barra); flex: none; padding: 0 var(--e2) 0 var(--e5); }
+.topo > div:first-child { display: flex; align-items: baseline; gap: var(--e3); min-inline-size: 0; flex: 1; }
+.topo h2 { font-size: var(--t-m); } .topo h2, .topo p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topo p { font-size: var(--t-p); color: var(--suave); }
+.acoes { display: flex; align-items: center; gap: var(--e2); flex: none; }
+.acoes .bt, .acoes .entrada { min-block-size: 34px; padding-block: 0; }
+.janela { display: flex; }
+.janela .bt { min-inline-size: 42px; border-radius: 8px; }
+@media (hover: hover) { .janela .sair:hover { background: var(--fechar) !important; color: #fff; } }
+
+.inicio { flex: 1; min-block-size: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: auto; }
+.heroi { display: grid; place-content: center; justify-items: center; gap: var(--e4); padding: var(--e5); }
+.heroi h2 { font-size: var(--t-gg); text-align: center; margin-block-start: var(--e4); }
+.heroi > p { color: var(--suave); text-align: center; max-inline-size: 48ch; }
+.heroi .faixa { max-inline-size: 520px; }
+
+.trabalho { padding: 0 var(--e5) var(--e5); flex: 1; min-block-size: 0; display: grid; grid-template-columns: 136px minmax(0, 1fr) 224px; gap: var(--e4); }
+.trilho { display: flex; flex-direction: column; gap: var(--e3); overflow: auto; }
+.palco { min-inline-size: 0; min-block-size: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; border-radius: var(--canto-g); background: var(--palco); overflow: hidden; }
+.vista { position: relative; min-inline-size: 0; min-block-size: 0; display: grid; place-items: center; overflow: hidden; outline: none; }
+.moldura { position: relative; touch-action: none; user-select: none; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px rgb(255 255 255 / .16); }
+.moldura canvas { display: block; } #video { inline-size: 100%; block-size: 100%; }
+#rascunho { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.moldura input { position: absolute; inline-size: 45%; z-index: 2; }
+.espera { position: absolute; padding: var(--e3) var(--e4); border-radius: var(--canto); background: rgb(0 0 0 / .6); color: #fff; }
+.navegacao { display: flex; justify-content: center; gap: var(--e2); padding: var(--e2); }
+.navegacao .bt { color: #e3ece8; background: none; border-color: transparent; }
+@media (hover: hover) { .navegacao .bt:hover { background: rgb(255 255 255 / .12) !important; } }
+.navegacao :focus-visible { outline-color: #fff; }
+.lado { display: flex; flex-direction: column; gap: var(--e5); overflow: auto; padding: 2px; }
+.lado section { display: grid; gap: var(--e2); }
+.par { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e2); }
+.lado .bt { padding: 0 var(--e2); }
+
+.usb-qr { display: grid; justify-items: center; gap: var(--e3); padding-block-start: var(--e3); } .usb-qr svg { inline-size: 340px; block-size: 340px; border-radius: var(--canto); }
+summary { cursor: pointer; font-weight: 500; }
+.lista-apps { block-size: 46vh; overflow: auto; display: grid; align-content: start; }
+.lista-apps .bt { justify-content: flex-start; font-weight: 400; }

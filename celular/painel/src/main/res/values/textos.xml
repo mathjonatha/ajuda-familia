@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Painel da Família</string>
+    <color name="palco">#111A17</color>
+    <color name="palco_fundo">#0A100E</color>
+    <color name="palco_controle">#22302B</color>
+    <color name="palco_risco">#2A3A34</color>
+    <color name="palco_suave">#9FB0A9</color>
+    <color name="ativo">#5FC9AB</color>
+    <color name="sobre_ativo">#06241C</color>
+    <style name="TemaPalco" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/ambar</item>
+        <item name="android:windowBackground">@color/palco</item>
+        <item name="android:statusBarColor">@color/palco</item>
+        <item name="android:navigationBarColor">@color/palco</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+</resources>

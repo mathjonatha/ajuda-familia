@@ -1,0 +1,17 @@
+referencias/
+target/
+build/
+.gradle/
+.kotlin/
+local.properties
+.env
+*.jks
+assinatura.properties
+painel/src-tauri/gen/
+painel/src-tauri/recursos/*.apk
+painel/src-tauri/recursos/versao.json
+painel/src-tauri/recursos/adb/
+entrega/
+publicacao.json
+*.key
+*.key.pub

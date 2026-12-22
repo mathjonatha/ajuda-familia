@@ -1,0 +1,3 @@
+{$AJUDA_DOMINIO} {
+	reverse_proxy servidor:8787
+}

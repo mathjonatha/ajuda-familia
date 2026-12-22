@@ -1,0 +1,61 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Ajuda da Familia",
+  "version": "1.4.0",
+  "identifier": "br.ajudafamilia.painel",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Ajuda da Família",
+        "width": 1200,
+        "height": 860,
+        "minWidth": 980,
+        "minHeight": 620,
+        "dragDropEnabled": false,
+        "decorations": false,
+        "shadow": true,
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "recursos/ajuda-da-familia.apk": "recursos/ajuda-da-familia.apk",
+      "recursos/adb/*": "recursos/adb/"
+    },
+    "windows": {
+      "nsis": {
+        "languages": [
+          "PortugueseBR"
+        ],
+        "installMode": "currentUser"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZDQzBBODFCNzRGNjYzNzYKUldSMlkvWjBHNmpBL0NhTlNOV3I1TVQxUTMxS2JFb3NPZVZGMlJKeW1nYjNpWjVmNms0YXNrNXcK",
+      "endpoints": [],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

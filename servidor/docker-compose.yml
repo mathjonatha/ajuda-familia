@@ -1,0 +1,17 @@
+services:
+  servidor:
+    build: .
+    restart: unless-stopped
+    environment:
+      AJUDA_TOKEN: ${AJUDA_TOKEN:?defina no .env}
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      AJUDA_DOMINIO: ${AJUDA_DOMINIO:?defina no .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - dados_caddy:/data
+volumes:
+  dados_caddy:

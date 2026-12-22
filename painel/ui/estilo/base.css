@@ -1,0 +1,12 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { color: var(--tinta); background: var(--fundo); font: var(--t-m)/1.45 var(--fonte); }
+body { margin: 0; height: 100vh; overflow: hidden; display: grid; grid-template-columns: 256px minmax(0, 1fr); }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+h1, h2 { font-family: var(--fonte-titulo); font-weight: 600; letter-spacing: -.01em; }
+h3 { font-size: var(--t-p); font-weight: 600; color: var(--suave); }
+ul, ol { list-style: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--verde); outline-offset: 2px; }
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-thumb { background: var(--risco); border: 3px solid transparent; background-clip: content-box; border-radius: 9px; }

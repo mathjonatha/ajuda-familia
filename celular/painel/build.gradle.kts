@@ -1,0 +1,43 @@
+import java.util.Properties
+
+plugins { id("com.android.application") }
+
+val assinatura = Properties().apply {
+    rootProject.file("assinatura.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
+android {
+    namespace = "br.ajudafamilia.painel"
+    compileSdk = 37
+    defaultConfig {
+        applicationId = "br.ajudafamilia.painel"
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 9
+        versionName = "1.$versionCode"
+        resValue("bool", "protegido", (!providers.gradleProperty("fotos").isPresent).toString())
+    }
+    buildFeatures { resValues = true }
+    signingConfigs {
+        create("familia") {
+            storeFile = rootProject.file(assinatura.getProperty("arquivo", "assinatura.jks"))
+            storePassword = assinatura.getProperty("senha")
+            keyAlias = "ajuda"
+            keyPassword = assinatura.getProperty("senha")
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.getByName("familia")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies { implementation(project(":comum")) }

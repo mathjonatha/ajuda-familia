@@ -1,0 +1,18 @@
+[package]
+name = "ajuda-servidor"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
+futures-util = "0.3"
+
+[dev-dependencies]
+tokio-tungstenite = "0.30"
+
+[profile.dev]
+debug = 0
+[profile.release]
+strip = true
+lto = "thin"

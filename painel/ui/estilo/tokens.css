@@ -1,0 +1,19 @@
+:root {
+  color-scheme: light dark;
+  --fundo: light-dark(#f7f8f5, #111a17); --superficie: light-dark(#fff, #1a2622); --risco: light-dark(#dde4e0, #2a3a34); --risco-forte: light-dark(#83928c, #5f736b);
+  --tinta: light-dark(#16241f, #eaf1ee); --suave: light-dark(#52625c, #9fb0a9);
+  --verde: light-dark(#0b6b57, #5fc9ab); --sobre-verde: light-dark(#fff, #06241c); --verde-claro: light-dark(#e2f0eb, #20332d);
+  --verde-aceso: light-dark(#084f41, #7ad8bd); --lateral: light-dark(#084f41, #0a2a23);
+  --ambar: #f2a93b; --ambar-claro: light-dark(#fdf0d9, #3a2d14); --vermelho: light-dark(#b3261e, #ff8f82); --sobre-vermelho: light-dark(#fff, #3b0a06);
+  --palco: light-dark(#16241f, #0a100e); --fechar: #c42b1c;
+
+  --e1: 4px; --e2: 8px; --e3: 12px; --e4: 16px; --e5: 24px; --e6: 32px;
+  --canto: 10px; --canto-g: 18px;
+  --alto: 38px; --barra: 52px;
+  --sombra: 0 12px 40px rgb(8 40 32 / .18);
+
+  --t-p: 13px; --t-m: 15px; --t-v: 17px; --t-g: 20px; --t-gg: 28px;
+  --sai: cubic-bezier(.2, .8, .2, 1); --mola: cubic-bezier(.3, 1.35, .5, 1);
+  --fonte: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --fonte-titulo: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+}

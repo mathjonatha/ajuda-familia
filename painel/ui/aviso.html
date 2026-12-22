@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Pedido de ajuda</title>
+  <link rel="stylesheet" href="estilo/tokens.css">
+  <link rel="stylesheet" href="estilo/base.css">
+  <link rel="stylesheet" href="estilo/componentes.css">
+  <link rel="stylesheet" href="estilo/aviso.css">
+</head>
+<body>
+  <article class="cartao" role="alertdialog" aria-labelledby="titulo" hidden>
+    <div class="sinal"><i></i><i></i><i></i><span data-icone="coracao"></span></div>
+    <h1 id="titulo"></h1>
+    <p>Tocou em “Pedir ajuda” às <time></time>.</p>
+    <div class="par"><button type="button" class="bt" id="depois">Agora não</button><button type="button" class="bt cheio" id="ver">Ajudar</button></div>
+  </article>
+  <script type="module" src="js/aviso.js"></script>
+</body>
+</html>

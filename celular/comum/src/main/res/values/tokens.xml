@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fundo">#F7F8F5</color>
+    <color name="superficie">#FFFFFF</color>
+    <color name="risco">#DDE4E0</color>
+    <color name="tinta">#16241F</color>
+    <color name="suave">#52625C</color>
+    <color name="verde">#0B6B57</color>
+    <color name="ambar">#F2A93B</color>
+    <color name="ambar_escuro">#8A5A00</color>
+    <color name="vermelho">#B3261E</color>
+
+    <dimen name="espaco_p">8dp</dimen>
+    <dimen name="espaco_m">16dp</dimen>
+    <dimen name="espaco_g">24dp</dimen>
+    <dimen name="canto">20dp</dimen>
+    <dimen name="canto_grande">32dp</dimen>
+    <dimen name="toque">56dp</dimen>
+    <dimen name="botao_ajuda">200dp</dimen>
+</resources>

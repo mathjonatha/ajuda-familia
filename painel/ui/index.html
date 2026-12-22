@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Ajuda da Família</title>
+  <link rel="stylesheet" href="estilo/tokens.css">
+  <link rel="stylesheet" href="estilo/base.css">
+  <link rel="stylesheet" href="estilo/componentes.css">
+  <link rel="stylesheet" href="estilo/telas.css">
+</head>
+<body>
+  <aside class="lateral">
+    <h1 data-tauri-drag-region>Ajuda da Família</h1>
+    <ul id="lista" aria-label="Celulares"></ul>
+    <p id="vazia" class="vazia" hidden>Os celulares aparecem aqui.</p>
+    <button type="button" class="bt" id="btPainelNovo" hidden>Atualizar este painel</button>
+    <div class="botoes">
+      <button type="button" class="bt" id="btAdicionar" data-icone="adicionar">Adicionar celular</button>
+      <button type="button" class="bt" id="btConfig" data-icone="ajustes">Configurações</button>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topo" data-tauri-drag-region>
+      <div data-tauri-drag-region><h2 id="nome" data-tauri-drag-region></h2><p id="situacao" data-tauri-drag-region></p></div>
+      <div class="acoes">
+        <select id="qualidade" class="entrada" aria-label="Qualidade da imagem" hidden>
+          <option value="960,700000">Imagem econômica</option>
+          <option value="1280,1800000" selected>Imagem normal</option>
+          <option value="1600,4500000">Imagem alta</option>
+        </select>
+        <button type="button" class="bt perigo cheio" id="btEncerrar" hidden>Encerrar</button>
+        <button type="button" class="bt" id="btEditar" data-icone="caneta" hidden>Editar</button>
+        <button type="button" class="bt icone limpo" id="btMais" popovertarget="menuMais" data-icone="mais" aria-label="Mais opções" title="Mais opções"></button>
+        <div class="janela">
+          <button type="button" class="bt icone limpo" data-janela="minimize" data-icone="minimizar" aria-label="Minimizar"></button>
+          <button type="button" class="bt icone limpo" data-janela="toggleMaximize" data-icone="maximizar" aria-label="Maximizar"></button>
+          <button type="button" class="bt icone limpo sair" data-janela="close" data-icone="fechar" aria-label="Fechar"></button>
+        </div>
+      </div>
+    </header>
+
+    <div class="inicio" id="inicio"></div>
+
+    <div class="trabalho" id="trabalho" hidden>
+      <div class="trilho" role="toolbar" aria-label="Ferramentas" aria-orientation="vertical" aria-controls="vista" focusgroup="toolbar wrap block">
+        <div class="ferramentas" role="group" aria-label="Modo" id="ferramentas"></div>
+        <span role="separator"></span>
+        <div class="cores" role="group" aria-label="Cor" id="cores"></div>
+        <span role="separator"></span>
+        <div class="ferramentas" role="group" aria-label="Desenhos" id="desenhos"></div>
+      </div>
+
+      <div class="palco">
+        <div class="vista" id="vista" tabindex="0" aria-label="Tela do celular">
+          <div class="moldura" id="moldura"><canvas id="video" width="450" height="1000"></canvas><canvas id="rascunho"></canvas></div>
+          <p class="espera" id="espera">Abrindo a tela…</p>
+        </div>
+        <div class="navegacao" role="group" aria-label="Botões do Android">
+          <button type="button" class="bt" data-tecla="voltar" data-icone="voltar">Voltar</button>
+          <button type="button" class="bt" data-tecla="inicio" data-icone="inicio">Início</button>
+          <button type="button" class="bt" data-tecla="recentes" data-icone="recentes">Recentes</button>
+        </div>
+      </div>
+
+      <div class="lado">
+        <p class="faixa dica" id="modoFotos" hidden>Imagem em fotos, mais lenta. Para passar a vídeo, toque no aviso “está ajudando” do celular, ou em “Iniciar agora” se aparecer.</p>
+        <section aria-labelledby="hAtalhos">
+          <h3 id="hAtalhos">Atalhos</h3>
+          <div class="par">
+            <button type="button" class="bt" data-tecla="notificacoes">Avisos</button>
+            <button type="button" class="bt" data-tecla="ajustes_rapidos">Painel</button>
+            <button type="button" class="bt" data-tecla="vol-">Volume −</button>
+            <button type="button" class="bt" data-tecla="vol+">Volume +</button>
+            <button type="button" class="bt" data-tecla="acordar">Acender</button>
+            <button type="button" class="bt" data-tecla="bloquear">Bloquear</button>
+          </div>
+        </section>
+        <section>
+          <form id="fTexto" class="campo">
+            <label for="texto">Digitar no campo aberto</label>
+            <input id="texto" class="entrada" autocomplete="off" placeholder="Escreva aqui">
+            <button class="bt largo">Digitar</button>
+          </form>
+          <div class="par">
+            <button type="button" class="bt" data-tecla="apagar">Apagar</button>
+            <button type="button" class="bt" data-tecla="enter">Enter</button>
+          </div>
+        </section>
+        <section>
+          <form id="fAviso" class="campo">
+            <label for="aviso">Recado grande na tela</label>
+            <textarea id="aviso" class="entrada" rows="3" placeholder="Toque onde está a seta"></textarea>
+            <div class="par"><button class="bt">Mostrar</button><button type="button" class="bt" id="btTirarAviso">Tirar</button></div>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div id="menuMais" class="menu" popover>
+    <button type="button" class="bt limpo" data-acao="tocar">Tocar alto para achar o celular</button>
+    <button type="button" class="bt limpo" data-acao="volume">Pôr o som no máximo</button>
+    <button type="button" class="bt limpo" data-acao="apps">Abrir um app…</button>
+    <hr>
+    <button type="button" class="bt limpo" data-ajuste="wifi">Ajustes de Wi-Fi</button>
+    <button type="button" class="bt limpo" data-ajuste="som">Ajustes de som</button>
+    <button type="button" class="bt limpo" data-ajuste="tela">Ajustes de tela e letra</button>
+    <button type="button" class="bt limpo" data-ajuste="armazenamento">Armazenamento</button>
+  </div>
+
+  <dialog id="dConfig" aria-labelledby="tConfig">
+    <h1 id="tConfig">Configurações</h1>
+    <form id="fConfig" class="pilha">
+      <label class="campo"><span>Seu nome, como aparece na tela deles</span><input class="entrada" name="familiar" required maxlength="40" autofocus></label>
+      <label class="campo"><span>Endereço do servidor</span><input class="entrada" name="servidor" required placeholder="wss://ajuda.seudominio.com" spellcheck="false"></label>
+      <div class="campo"><label for="cToken">Senha do servidor</label>
+        <div class="junto"><input class="entrada" id="cToken" name="token" type="password" required minlength="24" autocomplete="off"><button type="button" class="bt" id="btGerar">Gerar e copiar</button></div></div>
+      <label class="chave"><span>Abrir junto com o Windows<small>Fica na bandeja, pronto para avisar quando pedirem ajuda</small></span><input type="checkbox" name="inicia_com_windows" role="switch"></label>
+      <button type="button" class="bt" id="btLevar">Ajudar também pelo meu celular…</button>
+      <p class="dica" id="versao"></p>
+      <p class="erro" role="alert"></p>
+      <div class="fim"><button type="button" class="bt" command="close" commandfor="dConfig">Cancelar</button><button class="bt cheio">Salvar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dLevar" aria-labelledby="tLevar">
+    <h1 id="tLevar">Ajudar pelo meu celular</h1>
+    <div class="pilha">
+      <p>Instale o app “Painel da Família” no seu celular ou tablet, toque em “Ler código” e aponte para cá. Depois disso, celulares que você adicionar, renomear ou remover aqui mudam lá sozinhos.</p>
+      <p class="faixa">Quem fotografar este código consegue controlar os celulares da família. Mostre só para o seu aparelho.</p>
+      <button type="button" class="bt cheio" id="btMostrarQr">Mostrar o código</button>
+      <div class="usb-qr" id="qrPainel" hidden></div>
+      <p class="erro" role="alert"></p>
+      <div class="fim"><button type="button" class="bt" command="close" commandfor="dLevar">Fechar</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="dNovo" aria-labelledby="tNovo">
+    <h1 id="tNovo">Adicionar celular</h1>
+    <form id="fNovo" class="pilha">
+      <label class="campo"><span>De quem é o celular?</span><input class="entrada" name="nome" required maxlength="40" placeholder="Mãe" autofocus></label>
+      <p class="erro" role="alert"></p>
+      <div class="fim"><button type="button" class="bt" command="close" commandfor="dNovo">Cancelar</button><button class="bt cheio">Continuar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dPreparar" aria-labelledby="tPreparar">
+    <h1 id="tPreparar">Preparar o celular</h1>
+    <div class="pilha">
+      <p>Ligue o celular no cabo, com a depuração USB ativada. É uma vez só: depois o cabo não é mais necessário. Se o app já estiver no celular, ele é atualizado e nada se perde.</p>
+      <div class="junto"><select id="usb" class="entrada" aria-label="Celular no cabo"></select><button type="button" class="bt" id="btUsb">Procurar</button></div>
+      <ol id="passos" class="passos"></ol>
+      <p class="erro" role="alert"></p>
+      <details><summary>Fazer sem cabo, por código QR</summary>
+        <div class="usb-qr"><p class="dica">Instale o app no celular, libere as permissões que ele pedir, toque em “Ler código” e aponte para cá. Do Android 14 em diante, sem o cabo, o sistema pergunta “Iniciar agora?” a cada ajuda.</p><div id="qr"></div></div></details>
+      <div class="fim"><button type="button" class="bt" command="close" commandfor="dPreparar">Fechar</button><button type="button" class="bt cheio" id="btPreparar">Instalar e preparar</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="dApps" aria-labelledby="tApps" closedby="any">
+    <h1 id="tApps">Abrir um app no celular</h1>
+    <div class="pilha">
+      <input type="search" class="entrada" id="buscaApp" aria-label="Procurar app" placeholder="Procurar" autofocus>
+      <div id="apps" class="lista-apps"></div>
+      <div class="fim"><button type="button" class="bt" command="close" commandfor="dApps">Fechar</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="dEditar" aria-labelledby="tEditar">
+    <h1 id="tEditar">Editar celular</h1>
+    <form id="fEditar" class="pilha">
+      <div class="campo"><label for="eNome">Nome</label>
+        <div class="junto"><input class="entrada" id="eNome" name="nome" required maxlength="40" autofocus><button class="bt cheio">Salvar</button></div></div>
+      <p class="dica" id="eDados"></p>
+      <p class="erro" role="alert"></p>
+    </form>
+    <div class="opcoes">
+      <button type="button" class="bt" data-editar="reconectar">Reconectar</button>
+      <button type="button" class="bt" data-editar="atualizar">Atualizar o app</button>
+      <button type="button" class="bt" data-editar="preparar">Preparar pelo cabo ou QR…</button>
+      <button type="button" class="bt perigo" data-editar="remover">Remover este celular…</button>
+    </div>
+    <div class="fim"><button type="button" class="bt" command="close" commandfor="dEditar">Fechar</button></div>
+  </dialog>
+
+  <dialog id="dRemover" aria-labelledby="tRemover">
+    <h1 id="tRemover">Remover este celular?</h1>
+    <p>Este computador deixa de ver e ajudar esse celular. Para voltar, será preciso preparar de novo. O app continua instalado nele.</p>
+    <form method="dialog" class="fim"><button class="bt" value="" autofocus>Manter</button><button class="bt perigo cheio" value="sim">Remover</button></form>
+  </dialog>
+
+  <p id="recado" class="recado" role="status"></p>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

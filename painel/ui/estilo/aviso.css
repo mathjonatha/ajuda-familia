@@ -1,0 +1,18 @@
+html, body { background: transparent; }
+body { display: flex; align-items: flex-end; padding: 16px; overflow: hidden; }
+.cartao { inline-size: 100%; padding: var(--e5); border-radius: 22px; background: var(--superficie); box-shadow: 0 0 0 1px var(--risco), 0 10px 26px rgb(0 0 0 / .28); text-align: center; }
+.cartao h1 { font-size: var(--t-g); text-wrap: balance; } .cartao p { color: var(--suave); margin-block: 4px var(--e4); }
+.par { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e2); }
+.sinal { position: relative; display: grid; place-items: center; block-size: 88px; margin-block-end: var(--e2); color: #2b1d00; }
+.sinal span { display: grid; place-items: center; inline-size: 56px; block-size: 56px; border-radius: 50%; background: var(--ambar); } .sinal svg { inline-size: 30px; block-size: 30px; }
+.sinal i { position: absolute; inline-size: 56px; block-size: 56px; border-radius: 50%; border: 2px solid var(--ambar); opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .cartao { animation: chega .55s var(--mola); }
+  .cartao.sai { animation: vai .22s var(--sai) forwards; }
+  .sinal span { animation: bate 1.6s ease-in-out infinite; }
+  .sinal i { animation: onda-aviso 2.4s var(--sai) infinite; } .sinal i:nth-child(2) { animation-delay: .8s; } .sinal i:nth-child(3) { animation-delay: 1.6s; }
+}
+@keyframes chega { from { opacity: 0; transform: translateY(70px) scale(.94); } }
+@keyframes vai { to { opacity: 0; transform: translateY(30px) scale(.97); } }
+@keyframes bate { 0%, 30%, 100% { scale: 1; } 12% { scale: 1.14; } 22% { scale: 1.04; } }
+@keyframes onda-aviso { 0% { opacity: .9; } 100% { opacity: 0; transform: scale(2.6); } }

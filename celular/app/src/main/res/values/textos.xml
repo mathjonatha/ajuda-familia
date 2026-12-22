@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Ajuda da Família</string>
+    <string name="pedir_ajuda">Pedir ajuda</string>
+    <string name="descricao_widget">Botão grande para pedir ajuda à família</string>
+    <string name="descricao_acesso">Permite que a família, durante uma ajuda à distância, toque na tela, digite e desenhe setas e círculos para explicar. Um aviso aparece na tela sempre que alguém estiver ajudando.</string>
+</resources>

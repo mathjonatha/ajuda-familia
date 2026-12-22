@@ -1,0 +1,93 @@
+.bt { display: inline-flex; align-items: center; justify-content: center; gap: var(--e2); min-block-size: var(--alto); padding: 0 var(--e4);
+  border: 1px solid var(--risco); border-radius: var(--canto); background: var(--superficie); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.bt svg { flex: none; }
+.bt.cheio { background: var(--verde); border-color: var(--verde); color: var(--sobre-verde); }
+.bt.perigo { color: var(--vermelho); }
+.bt.perigo.cheio { background: var(--vermelho); border-color: var(--vermelho); color: var(--sobre-vermelho); }
+.bt.grande { min-block-size: 52px; padding: 0 var(--e5); font-size: 17px; border-radius: 14px; }
+.bt.limpo { border-color: transparent; background: none; }
+.bt.icone { padding: 0; min-inline-size: var(--alto); }
+.bt.largo { inline-size: 100%; }
+.bt:disabled { opacity: .45; cursor: default; }
+@media (hover: hover) {
+  .bt:not(:disabled):hover { background: var(--verde-claro); }
+  .bt.cheio:not(:disabled):hover { background: var(--verde-aceso); }
+  .bt.perigo.cheio:not(:disabled):hover { filter: brightness(.9); }
+}
+@media (prefers-reduced-motion: no-preference) { .bt, .ferramenta, .celular { transition: background-color .12s; } }
+
+.campo { display: grid; gap: 6px; }
+.campo > span, .campo > label { font-size: var(--t-p); font-weight: 600; color: var(--suave); }
+.entrada { inline-size: 100%; min-inline-size: 0; min-block-size: var(--alto); padding: 7px var(--e3); border: 1px solid var(--risco-forte); border-radius: var(--canto); background: var(--superficie); }
+textarea.entrada { resize: none; display: block; }
+.entrada::placeholder { color: var(--suave); }
+.junto { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--e2); }
+.dica { font-size: var(--t-p); color: var(--suave); overflow-wrap: anywhere; }
+.erro { color: var(--vermelho); overflow-wrap: anywhere; } .erro:empty { display: none; }
+
+.celular { inline-size: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 var(--e3); padding: 10px var(--e3);
+  border: 0; border-radius: var(--canto); background: none; color: #fff; text-align: left; cursor: pointer; }
+.celular[aria-current=true] { background: rgb(255 255 255 / .14); }
+@media (hover: hover) { .celular:not([aria-current=true]):hover { background: rgb(255 255 255 / .07); } }
+.celular b { font-weight: 600; } .celular b, .celular small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.celular small { font-size: var(--t-p); color: #c6dcd5; }
+.ponto { inline-size: 9px; block-size: 9px; border-radius: 50%; background: #7d9a91; }
+.ponto.on { background: #6fe3a8; } .ponto.pede { background: var(--ambar); box-shadow: 0 0 0 4px rgb(242 169 59 / .3); }
+.celular .carga { font-size: var(--t-p); color: #c6dcd5; font-variant-numeric: tabular-nums; }
+
+.ferramentas { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e1); }
+.ferramenta { display: grid; justify-items: center; align-content: center; gap: 3px; min-block-size: 54px; padding: 4px 0; border: 0; border-radius: var(--canto); background: none; font-size: 12px; cursor: pointer; }
+@media (hover: hover) { .ferramenta:hover { background: var(--verde-claro); } }
+.ferramenta[aria-pressed=true] { background: var(--verde); color: var(--sobre-verde); }
+.cores { display: flex; justify-content: space-between; }
+.cor { flex: none; inline-size: 22px; block-size: 22px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; border-radius: 50%; }
+.cor::before { content: ""; inline-size: 14px; block-size: 14px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px light-dark(transparent, rgb(255 255 255 / .35)); }
+.cor[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--tinta); }
+[role=separator] { border-top: 1px solid var(--risco); }
+
+.faixa { display: flex; align-items: center; gap: var(--e3); padding: var(--e2) var(--e2) var(--e2) var(--e4); border-radius: var(--canto); background: var(--ambar-claro); font-weight: 500; }
+.faixa > span { flex: 1; min-inline-size: 0; }
+
+.dados { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block-start: 1px solid var(--risco); }
+.dados > div { display: grid; align-content: start; gap: 2px; padding: var(--e4) var(--e5) var(--e5); }
+.dados > div + div { border-inline-start: 1px solid var(--risco); }
+.dados dt { font-size: var(--t-p); color: var(--suave); }
+.dados dd { font-size: var(--t-v); font-weight: 600; overflow-wrap: anywhere; } .dados dd.nota { font-size: var(--t-p); font-weight: 400; color: var(--suave); }
+.elo { justify-self: start; padding: 0; border: 0; background: none; color: var(--verde); font-weight: 600; cursor: pointer; }
+.elo:hover { text-decoration: underline; }
+
+.aparelho { position: relative; inline-size: 128px; block-size: 246px; border: 3px solid var(--risco-forte); border-radius: 26px; background: var(--superficie); display: grid; place-items: center; color: var(--verde); }
+.aparelho::before { content: ""; position: absolute; inset: 6px; border-radius: 17px; background: linear-gradient(to top, var(--verde-claro) var(--carga, 0%), transparent 0); }
+.aparelho > * { position: relative; }
+.aparelho.apagado { color: var(--risco-forte); }
+.aparelho.pede { color: var(--ambar); border-color: var(--ambar); }
+@media (prefers-reduced-motion: no-preference) {
+  .aparelho.pede::after { content: ""; position: absolute; inset: -3px; border-radius: inherit; border: 3px solid var(--ambar); animation: onda 1.6s var(--sai) infinite; }
+}
+@keyframes onda { to { inset: -34px; border-radius: 56px; opacity: 0; } }
+
+.chave { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--e4); }
+.chave small { display: block; font-size: var(--t-p); color: var(--suave); }
+.chave input { appearance: none; margin: 0; inline-size: 42px; block-size: 24px; border-radius: 12px; border: 1px solid var(--risco-forte); background: var(--fundo); position: relative; cursor: pointer; }
+.chave input::before { content: ""; position: absolute; inset-block: 4px; inset-inline-start: 4px; inline-size: 14px; border-radius: 50%; background: var(--risco-forte); transition: translate .15s, background .15s; }
+.chave input:checked { background: var(--verde); border-color: var(--verde); } .chave input:checked::before { translate: 18px 0; background: var(--sobre-verde); }
+
+.menu { inset: auto; position-area: block-end span-inline-start; margin: 6px 0; padding: 6px; border: 1px solid var(--risco); border-radius: 14px; box-shadow: var(--sombra); min-inline-size: 260px; color: var(--tinta); }
+.menu .bt { inline-size: 100%; justify-content: flex-start; font-weight: 400; padding: 0 var(--e3); }
+.menu hr { border: 0; border-top: 1px solid var(--risco); margin: 6px; }
+dialog { inline-size: min(480px, 92vw); max-block-size: 90vh; border: 0; border-radius: var(--canto-g); padding: var(--e5); color: var(--tinta); background: var(--superficie); box-shadow: var(--sombra); }
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { background: rgb(8 30 24 / .45); overflow: hidden; overscroll-behavior: contain; }
+dialog h1 { font-size: var(--t-g); margin-block-end: var(--e4); }
+.pilha { display: grid; gap: var(--e4); }
+.opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e2); margin-block-start: var(--e4); padding-block-start: var(--e4); border-block-start: 1px solid var(--risco); }
+.opcoes .bt { padding: 0 var(--e2); white-space: normal; }
+.fim { display: flex; justify-content: flex-end; gap: var(--e2); margin-block-start: var(--e2); }
+
+.passos { display: grid; gap: var(--e2); } .passos:empty { display: none; }
+.passos li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--e2); align-items: center; color: var(--verde); }
+.passos li > span { color: var(--tinta); } .passos .nao { color: var(--vermelho); }
+.passos small { grid-column: 2; overflow-wrap: anywhere; }
+
+.recado { position: fixed; inset-block-end: var(--e5); inset-inline-start: 50%; translate: -50% 0; max-inline-size: 70vw; padding: var(--e3) var(--e5); border-radius: 14px; background: var(--tinta); color: var(--fundo); box-shadow: var(--sombra); }
+.recado:empty { display: none; }
