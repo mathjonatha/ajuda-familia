@@ -147,3 +147,4 @@ pnpm dlx @tauri-apps/cli@2 build --no-sign
 - Programa do Windows feito com [Tauri](https://github.com/tauri-apps/tauri), MIT ou Apache-2.0.
 - O instalador do Windows leva o `adb`, do [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools).
 - Projetos que mostraram o caminho: [scrcpy](https://github.com/Genymobile/scrcpy), [RustDesk](https://github.com/rustdesk/rustdesk), [droidVNC-NG](https://github.com/bk138/droidVNC-NG) e [ScreenStream](https://github.com/dkrivoruchko/ScreenStream).
+- Código sob a licença [GPL-3.0](LICENSE).
