@@ -8,7 +8,19 @@
   <link rel="stylesheet" href="estilo/componentes.css">
   <link rel="stylesheet" href="estilo/telas.css">
 </head>
-<body>
+<body class="trancado">
+  <section id="tranca" aria-labelledby="tTranca">
+    <div class="topo" data-tauri-drag-region><div data-tauri-drag-region></div>
+      <div class="janela">
+        <button type="button" class="bt icone limpo" data-janela="minimize" data-icone="minimizar" aria-label="Minimizar"></button>
+        <button type="button" class="bt icone limpo sair" data-janela="close" data-icone="fechar" aria-label="Fechar"></button>
+      </div></div>
+    <div class="heroi">
+      <h2 id="tTranca">Painel trancado</h2>
+      <p>Confirme que é você com a senha, o PIN ou a digital do Windows.</p>
+      <button type="button" class="bt cheio grande" id="btDestrancar">Abrir</button>
+    </div>
+  </section>
   <aside class="lateral">
     <h1 data-tauri-drag-region>Ajuda da Família</h1>
     <ul id="lista" aria-label="Celulares"></ul>
@@ -18,6 +30,7 @@
       <button type="button" class="bt" id="btAdicionar" data-icone="adicionar">Adicionar celular</button>
       <button type="button" class="bt" id="btConfig" data-icone="ajustes">Configurações</button>
     </div>
+    <p id="versao" class="versao"></p>
   </aside>
 
   <main>
@@ -29,6 +42,8 @@
           <option value="1280,1800000" selected>Imagem normal</option>
           <option value="1600,4500000">Imagem alta</option>
         </select>
+        <button type="button" class="bt" id="btMudo" hidden>Ficar mudo</button>
+        <button type="button" class="bt" id="btVoz" hidden>Conversar</button>
         <button type="button" class="bt perigo cheio" id="btEncerrar" hidden>Encerrar</button>
         <button type="button" class="bt" id="btEditar" data-icone="caneta" hidden>Editar</button>
         <button type="button" class="bt icone limpo" id="btMais" popovertarget="menuMais" data-icone="mais" aria-label="Mais opções" title="Mais opções"></button>
@@ -64,6 +79,7 @@
       </div>
 
       <div class="lado">
+        <div class="faixa" id="parada" hidden><span>Ainda está ajudando? Sem uso, encerra em 1 minuto.</span><button type="button" class="bt" id="btContinuar">Continuar</button></div>
         <p class="faixa dica" id="modoFotos" hidden>Imagem em fotos, mais lenta. Para passar a vídeo, toque no aviso “está ajudando” do celular, ou em “Iniciar agora” se aparecer.</p>
         <section aria-labelledby="hAtalhos">
           <h3 id="hAtalhos">Atalhos</h3>
@@ -102,6 +118,7 @@
     <button type="button" class="bt limpo" data-acao="tocar">Tocar alto para achar o celular</button>
     <button type="button" class="bt limpo" data-acao="volume">Pôr o som no máximo</button>
     <button type="button" class="bt limpo" data-acao="apps">Abrir um app…</button>
+    <button type="button" class="bt limpo" data-acao="historico">Últimas ajudas…</button>
     <hr>
     <button type="button" class="bt limpo" data-ajuste="wifi">Ajustes de Wi-Fi</button>
     <button type="button" class="bt limpo" data-ajuste="som">Ajustes de som</button>
@@ -117,10 +134,35 @@
       <div class="campo"><label for="cToken">Senha do servidor</label>
         <div class="junto"><input class="entrada" id="cToken" name="token" type="password" required minlength="24" autocomplete="off"><button type="button" class="bt" id="btGerar">Gerar e copiar</button></div></div>
       <label class="chave"><span>Abrir junto com o Windows<small>Fica na bandeja, pronto para avisar quando pedirem ajuda</small></span><input type="checkbox" name="inicia_com_windows" role="switch"></label>
+      <button type="button" class="bt" id="btSenha">Senha da família…</button>
       <button type="button" class="bt" id="btLevar">Ajudar também pelo meu celular…</button>
-      <p class="dica" id="versao"></p>
       <p class="erro" role="alert"></p>
       <div class="fim"><button type="button" class="bt" command="close" commandfor="dConfig">Cancelar</button><button class="bt cheio">Salvar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dSenha" aria-labelledby="tSenha">
+    <h1 id="tSenha">Senha da família</h1>
+    <form id="fSenha" class="pilha">
+      <p>Se este computador quebrar ou for formatado, instale o painel de novo e use esta senha: todos os celulares voltam sem mexer neles. Ela também entra no Painel de outro celular ou tablet e é pedida para remover um celular.</p>
+      <p class="dica" id="sEstado"></p>
+      <div class="campo"><label for="sSenha">Anote esta senha ou escreva outra, com 16 letras e números ou mais</label>
+        <div class="junto"><input class="entrada" id="sSenha" required autocomplete="off" spellcheck="false"><button type="button" class="bt" id="btCopiar">Copiar</button></div></div>
+      <p class="faixa">Guarde fora deste computador. Quem tiver esta senha controla os celulares da família, e ninguém consegue recuperá-la.</p>
+      <label class="chave"><span>Já anotei em lugar seguro</span><input type="checkbox" id="sAnotei" required></label>
+      <p class="erro" role="alert"></p>
+      <div class="fim"><button type="button" class="bt" command="close" commandfor="dSenha">Cancelar</button><button class="bt cheio" id="btGuardar">Usar esta senha</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dVoltar" aria-labelledby="tVoltar">
+    <h1 id="tVoltar">Recuperar a família</h1>
+    <form id="fVoltar" class="pilha">
+      <p>Traz de volta os celulares do computador anterior. Se ele ainda estiver em uso, feche o painel nele antes.</p>
+      <label class="campo"><span>Endereço do servidor</span><input class="entrada" name="servidor" required placeholder="ajuda.seudominio.com" spellcheck="false" autofocus></label>
+      <label class="campo"><span>Senha da família</span><input class="entrada" name="senha" required autocomplete="off" spellcheck="false"></label>
+      <p class="erro" role="alert"></p>
+      <div class="fim"><button type="button" class="bt" command="close" commandfor="dVoltar">Cancelar</button><button class="bt cheio" id="btVoltar">Recuperar</button></div>
     </form>
   </dialog>
 
@@ -167,6 +209,22 @@
     </div>
   </dialog>
 
+  <dialog id="dHistorico" aria-labelledby="tHistorico" closedby="any">
+    <h1 id="tHistorico">Últimas ajudas</h1>
+    <div class="pilha">
+      <ul id="historico" class="historico"></ul>
+      <div class="fim"><button type="button" class="bt" command="close" commandfor="dHistorico" autofocus>Fechar</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="dApp" aria-labelledby="tApp">
+    <h1 id="tApp"></h1>
+    <div class="pilha">
+      <p id="appTexto"></p>
+      <div class="fim"><button type="button" class="bt" command="close" commandfor="dApp" autofocus>Fechar</button><button type="button" class="bt" id="btAppOk">É de confiança</button><button type="button" class="bt perigo cheio" id="btAppTirar">Desinstalar</button></div>
+    </div>
+  </dialog>
+
   <dialog id="dEditar" aria-labelledby="tEditar">
     <h1 id="tEditar">Editar celular</h1>
     <form id="fEditar" class="pilha">
@@ -186,8 +244,12 @@
 
   <dialog id="dRemover" aria-labelledby="tRemover">
     <h1 id="tRemover">Remover este celular?</h1>
-    <p>Este computador deixa de ver e ajudar esse celular. Para voltar, será preciso preparar de novo. O app continua instalado nele.</p>
-    <form method="dialog" class="fim"><button class="bt" value="" autofocus>Manter</button><button class="bt perigo cheio" value="sim">Remover</button></form>
+    <form id="fRemover" class="pilha">
+      <p>Ele sai deste computador e dos aparelhos de quem ajuda. Para voltar, será preciso preparar de novo. O app continua instalado nele.</p>
+      <label class="campo" id="rCampo"><span>Senha da família</span><input class="entrada" name="senha" autocomplete="off" spellcheck="false"></label>
+      <p class="erro" role="alert"></p>
+      <div class="fim"><button type="button" class="bt" command="close" commandfor="dRemover">Manter</button><button class="bt perigo cheio" id="btRemover">Remover</button></div>
+    </form>
   </dialog>
 
   <p id="recado" class="recado" role="status"></p>

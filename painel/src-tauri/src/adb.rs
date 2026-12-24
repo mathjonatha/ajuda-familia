@@ -101,6 +101,7 @@ impl Adb {
             ("REQUEST_INSTALL_PACKAGES", "Receber atualizações de longe"),
         ];
         let _ = self.shell(&format!("pm grant {PACOTE} android.permission.POST_NOTIFICATIONS")).await;
+        let _ = self.shell(&format!("pm grant {PACOTE} android.permission.RECORD_AUDIO")).await;
         let negadas = self.liberar(&ops.iter().map(|o| o.0).collect::<Vec<_>>()).await;
         for (op, nome) in &ops {
             let r = if negadas.contains(op) { Err("O celular não manteve esta permissão".to_string()) } else { Ok(String::new()) };

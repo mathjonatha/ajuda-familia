@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::{sync::{atomic::{AtomicU32, Ordering}, Mutex}, time::Duration};
+use std::{collections::HashMap, sync::{atomic::{AtomicU32, Ordering}, Mutex}, time::Duration};
 use tauri::{AppHandle, Emitter, LogicalPosition, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
@@ -11,10 +11,14 @@ static VEZ: AtomicU32 = AtomicU32::new(0);
 pub struct Pedido {
     pub id: String,
     pub nome: String,
+    pub quando: u64,
 }
 
 #[derive(Default)]
 pub struct Atual(pub Mutex<Option<Pedido>>);
+
+#[derive(Default)]
+pub struct Pedidos(pub Mutex<HashMap<String, (u64, bool)>>);
 
 pub fn mostrar(app: &AppHandle, p: Pedido) {
     let vez = VEZ.fetch_add(1, Ordering::SeqCst) + 1;

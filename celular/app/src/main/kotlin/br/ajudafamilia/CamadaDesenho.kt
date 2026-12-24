@@ -31,6 +31,8 @@ class CamadaDesenho(ctx: Context, private val familiar: String) : View(ctx) {
     private val desenhos = LinkedHashMap<String, Desenho>()
     private var ponteiro: PointF? = null
     private var aviso = ""
+    var ouvindo = false
+        set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val pt = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
     private val canto = IntArray(2)
@@ -151,7 +153,7 @@ class CamadaDesenho(ctx: Context, private val familiar: String) : View(ctx) {
         p.style = Paint.Style.STROKE; p.color = context.getColor(R.color.ambar); p.strokeWidth = 6 * d
         c.drawRect(-canto[0].toFloat(), -canto[1].toFloat(), larg - canto[0], alt - canto[1], p)
         pt.textSize = 13 * d; pt.style = Paint.Style.FILL; pt.textAlign = Paint.Align.CENTER
-        val s = "$familiar está ajudando"
+        val s = if (ouvindo) "$familiar está ajudando e ouvindo" else "$familiar está ajudando"
         val meio = larg / 2 - canto[0]
         val w = pt.measureText(s) / 2 + 14 * d
         val topo = alt - canto[1] - 27 * d

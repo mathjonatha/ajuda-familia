@@ -47,6 +47,10 @@ class ServicoAcesso : AccessibilityService() {
     private var ladoFoto = 1280
     private var esperaFoto = 340L
     private var seqFoto = 0
+    private val fotosNoAr = ArrayDeque<Pair<Int, Long>>()
+    private var esperarFotos = false
+    private var nivelFoto = 0
+    private var fotoAnterior = 0
 
     override fun onServiceConnected() {
         instancia = this
@@ -235,9 +239,12 @@ class ServicoAcesso : AccessibilityService() {
         })
     }
 
-    fun iniciarFotos(lado: Int, enviar: (ByteArray) -> Unit) {
+    fun iniciarFotos(lado: Int, confirma: Boolean, enviar: (ByteArray) -> Unit) {
         pararFotos()
         if (Build.VERSION.SDK_INT < 30) return
+        esperarFotos = confirma
+        nivelFoto = 0
+        fila.execute { fotoAnterior = 0 }
         ladoFoto = lado.coerceAtMost(1280)
         fotos = enviar
         h.post(tirarFoto)
@@ -245,25 +252,48 @@ class ServicoAcesso : AccessibilityService() {
 
     fun pararFotos() {
         fotos = null
+        fotosNoAr.clear()
         h.removeCallbacks(tirarFoto)
+    }
+
+    fun fotoVista(seq: Int) {
+        val enviada = fotosNoAr.firstOrNull { it.first == seq } ?: return
+        val demora = SystemClock.elapsedRealtime() - enviada.second
+        val cheia = fotosNoAr.size >= 2
+        while (fotosNoAr.isNotEmpty() && fotosNoAr.first().first <= seq) fotosNoAr.removeFirst()
+        nivelFoto = (nivelFoto + if (demora > 1200) 1 else if (demora < 450) -1 else 0).coerceIn(0, NIVEIS.lastIndex)
+        if (cheia && fotos != null) { h.removeCallbacks(tirarFoto); h.post(tirarFoto) }
     }
 
     private val tirarFoto = object : Runnable {
         override fun run() {
             if (fotos == null || Build.VERSION.SDK_INT < 30) return
+            if (esperarFotos && fotosNoAr.size >= 2) {
+                val falta = 5000 - (SystemClock.elapsedRealtime() - fotosNoAr.first().second)
+                if (falta > 0) { h.postDelayed(this, falta); return }
+                fotosNoAr.clear()
+                nivelFoto = NIVEIS.lastIndex
+            }
+            val (lado, nitidez) = NIVEIS[nivelFoto]
             takeScreenshot(Display.DEFAULT_DISPLAY, fila, object : TakeScreenshotCallback {
                 override fun onSuccess(r: ScreenshotResult) {
                     runCatching {
                         val hb = r.hardwareBuffer
                         val original = Bitmap.wrapHardwareBuffer(hb, r.colorSpace)!!
-                        val esc = minOf(1f, ladoFoto.toFloat() / max(original.width, original.height))
+                        val esc = minOf(1f, minOf(ladoFoto, lado).toFloat() / max(original.width, original.height))
                         val comum = original.copy(Bitmap.Config.ARGB_8888, false)
                         hb.close()
                         val m = Bitmap.createScaledBitmap(comum, (comum.width * esc).toInt(), (comum.height * esc).toInt(), true)
-                        val jpg = ByteArrayOutputStream().also { m.compress(Bitmap.CompressFormat.JPEG, 55, it) }.toByteArray()
-                        val b = ByteBuffer.allocate(Quadro.TAMANHO + jpg.size)
-                        Quadro.escrever(b, Quadro.FOTO, true, ++seqFoto, SystemClock.elapsedRealtime(), m.width, m.height)
-                        fotos?.invoke(b.put(jpg).array())
+                        val jpg = ByteArrayOutputStream().also { m.compress(Bitmap.CompressFormat.JPEG, nitidez, it) }.toByteArray()
+                        val igual = jpg.contentHashCode() == fotoAnterior
+                        fotoAnterior = jpg.contentHashCode()
+                        if (!igual) {
+                            val seq = ++seqFoto
+                            val agora = SystemClock.elapsedRealtime()
+                            val b = ByteBuffer.allocate(Quadro.TAMANHO + jpg.size)
+                            Quadro.escrever(b, Quadro.FOTO, true, seq, agora, m.width, m.height)
+                            h.post { fotos?.let { f -> fotosNoAr.addLast(seq to agora); f(b.put(jpg).array()) } }
+                        }
                     }.onFailure { Log.w("AjudaAcesso", "foto", it) }
                     proxima()
                 }
@@ -275,7 +305,9 @@ class ServicoAcesso : AccessibilityService() {
         }
     }
 
-    private fun proxima() { h.post { if (fotos != null) h.postDelayed(tirarFoto, esperaFoto) } }
+    private fun proxima() { h.post { if (fotos != null) { h.removeCallbacks(tirarFoto); h.postDelayed(tirarFoto, esperaFoto) } } }
+
+    fun ouvindo(sim: Boolean) { camada?.ouvindo = sim }
 
     fun mostrarCamada(familiar: String) {
         if (camada != null) return
@@ -307,6 +339,8 @@ class ServicoAcesso : AccessibilityService() {
     }
 
     companion object {
+        private val NIVEIS = listOf(1280 to 55, 960 to 45, 720 to 35)
+
         var instancia: ServicoAcesso? = null
             private set
 

@@ -30,7 +30,7 @@ Eles tocam em **Pedir ajuda** e esperam. Durante a ajuda, uma moldura e uma etiq
 
 ## Para você: chega como uma ligação
 
-O pedido aparece no computador, no celular e no tablet ao mesmo tempo, com som, mesmo com a tela apagada ou no silencioso. Quando você atende em um, os outros param de tocar.
+O pedido aparece no computador, no celular e no tablet ao mesmo tempo, com som, mesmo com a tela apagada ou no silencioso. Quando você atende em um, os outros param de tocar. Sem internet, o pedido fica guardado e vai sozinho quando ela voltar. Se você não puder, toque em **Agora não**: eles veem o recado e não ficam esperando.
 
 <p align="center"><img src="imagens/tablet-chamada.png" width="560" alt="Tablet com a tela inteira avisando que o celular precisa de ajuda">
 &nbsp;&nbsp;
@@ -59,6 +59,10 @@ No sofá ou na rua, o app do celular e do tablet faz quase tudo o que o computad
 | Seta, círculo, quadro, caneta, alvo piscando, números e texto | ✓ | ✓ |
 | Escrever nos campos, com acentos | ✓ | ✓ |
 | Recado grande na tela deles | ✓ | ✓ |
+| Conversar por voz, no viva-voz, durante a ajuda | ✓ | ✓ |
+| Aviso de bateria baixa, memória cheia, permissão desligada ou celular sumido | ✓ | ✓ |
+| Aviso quando instalam app de acesso remoto ou de fora da loja | ✓ | ✓ |
+| Lista das últimas ajudas | ✓ | ✓ |
 | Voltar, início, recentes, avisos, volume e acender a tela | ✓ | ✓ |
 | Abrir um app deles pelo nome | ✓ | ✓ |
 | Bateria e internet do celular deles | ✓ | ✓ |
@@ -97,16 +101,23 @@ O certificado HTTPS é criado sozinho. As portas 80 e 443 precisam estar livres.
 
 **Sem o cabo:** [baixe o app](../../releases/latest/download/AjudaDaFamilia-celular-dos-pais.apk) no celular deles, libere cada permissão, toque em **Ler código** e aponte para o QR em **Preparar o celular** › **Fazer sem cabo**. Do Android 14 em diante, o sistema pergunta "Iniciar agora?" a cada ajuda, e você toca nesse botão pelo painel. No Brasil, o Android também dificulta instalar apps de desenvolvedor não verificado ([como funciona](https://developer.android.com/developer-verification/guides/faq)).
 
-**4. No seu celular ou tablet**, [baixe o Painel da Família](../../releases/latest/download/PainelDaFamilia-Android.apk), toque em **Ler código** e aponte para o QR em **Configurações** › **Ajudar também pelo meu celular**. Toque em **Tocar como uma ligação** para o pedido ocupar a tela inteira.
+**4. No seu celular ou tablet**, [baixe o Painel da Família](../../releases/latest/download/PainelDaFamilia-Android.apk), toque em **Ler código** e aponte para o QR em **Configurações** › **Ajudar também pelo meu celular**. Toque em **Tocar como uma ligação** para o pedido ocupar a tela inteira. Em Xiaomi, Huawei e parecidos, ligue também o início automático quando o app avisar: sem ele, o sistema pode fechar o Painel e o pedido não toca.
 
-Para atualizar, baixe a versão nova e instale por cima. Nada se perde.
+**5. Crie a senha da família**, no Windows, em **Configurações**, e anote em lugar seguro. Ela recupera os celulares se o computador for formatado.
+
+Para atualizar, baixe a versão nova e instale por cima. Nada se perde. Atualize os três programas: com um deles antigo, a conversa e os avisos não aparecem. Quem já tinha o servidor precisa baixar a pasta `servidor` de novo e repetir o `docker compose up -d --build`, para a senha da família funcionar.
 
 ## Segurança
 
 - **Cifrado de ponta a ponta** (AES-256-GCM). A chave nasce no aparelho de quem ajuda, e o servidor só repassa dados que não consegue ler.
 - **Convite falso não entra.** Celular já ligado a uma família recusa qualquer outro. Trocar ou desligar, só pela engrenagem, com duas confirmações.
 - **Nada escondido.** Sempre que alguém vê a tela, aparecem a moldura, a etiqueta e uma notificação com Encerrar.
+- **A conversa tem chave própria**, sorteada na hora e descartada no fim. O microfone só liga durante a ajuda, com bipe, e a etiqueta passa a dizer que alguém está ouvindo.
+- **Ajuda esquecida encerra sozinha** depois de 10 minutos sem uso.
+- **Golpe do acesso remoto:** se alguém os convencer a instalar um app desses, eles e você são avisados.
 - **O app de quem ajuda abre com a digital ou a senha do aparelho**, e a tela dos pais não aparece em capturas.
+- **O painel do Windows abre com a senha, o PIN ou a digital do Windows** e volta a trancar quando a janela é fechada.
+- **Senha da família:** recupera os celulares numa instalação nova, entra em outro aparelho e é pedida para apagar um celular. A cópia fica cifrada no servidor, que não consegue abri-la.
 - As chaves ficam cifradas pela conta do Windows e pelo cofre do Android. Bloqueie o computador ao sair (Win + L).
 
 Os códigos QR dão acesso aos celulares da família. Mostre só para os seus aparelhos e não mande foto deles.

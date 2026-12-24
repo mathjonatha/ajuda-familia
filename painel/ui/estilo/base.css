@@ -1,6 +1,9 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { color: var(--tinta); background: var(--fundo); font: var(--t-m)/1.45 var(--fonte); }
+body { user-select: none; cursor: default; }
+input, textarea { user-select: text; }
+img, svg { -webkit-user-drag: none; }
 body { margin: 0; height: 100vh; overflow: hidden; display: grid; grid-template-columns: 256px minmax(0, 1fr); }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 h1, h2 { font-family: var(--fonte-titulo); font-weight: 600; letter-spacing: -.01em; }

@@ -1,8 +1,10 @@
 package br.ajudafamilia.painel
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
@@ -11,9 +13,14 @@ import android.graphics.SurfaceTexture
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
+import android.text.TextUtils
+import android.util.Base64
 import android.view.Gravity
 import android.view.Surface
 import android.view.TextureView
@@ -32,6 +39,8 @@ import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import br.ajudafamilia.ChaveVoz
+import br.ajudafamilia.Conversa
 import br.ajudafamilia.comum.R
 import br.ajudafamilia.painel.R as P
 import org.json.JSONObject
@@ -56,6 +65,13 @@ class AjudaActivity : Activity(), Ligacao.Ouvinte, TextureView.SurfaceTextureLis
     private var larg = 9
     private var alt = 20
     private var assistindo = false
+    private lateinit var btVoz: Button
+    private lateinit var btMudo: Button
+    private var chaveVoz: ChaveVoz? = null
+    private var conversa: Conversa? = null
+    private var parada: AlertDialog? = null
+    private val h = Handler(Looper.getMainLooper())
+    private val semResposta = Runnable { if (conversa == null) { ligacao?.enviar("voz", "on" to false); calar("O celular não respondeu à conversa") } }
     private val dp by lazy { resources.displayMetrics.density }
 
     override fun onCreate(estado: Bundle?) {
@@ -117,6 +133,8 @@ class AjudaActivity : Activity(), Ligacao.Ouvinte, TextureView.SurfaceTextureLis
     }
 
     private fun parar() {
+        calar(null)
+        parada?.dismiss()
         ligacao?.aoQuadro = null
         if (assistindo) ligacao?.enviar("parar")
         assistindo = false
@@ -141,9 +159,74 @@ class AjudaActivity : Activity(), Ligacao.Ouvinte, TextureView.SurfaceTextureLis
                 assistindo = false
                 finish()
             }
+            "voz" -> when (m.optString("fase")) {
+                "permissao" -> {
+                    h.removeCallbacks(semResposta); h.postDelayed(semResposta, 60_000)
+                    Toast.makeText(this, "O Android está perguntando no celular deles se pode usar o microfone. Toque em “Durante o uso do app” na imagem.", Toast.LENGTH_LONG).show()
+                }
+                "ligada" -> conversar(m)
+                "desligada" -> if (chaveVoz != null) calar(m.optString("motivo").ifEmpty { "Conversa desligada" })
+            }
+            "parada_em" -> perguntarParada()
             "erro" -> Toast.makeText(this, m.optString("msg"), Toast.LENGTH_LONG).show()
             "apps" -> mostrarApps(m)
         }
+    }
+
+    private fun alternarVoz() {
+        if (chaveVoz != null) { ligacao?.enviar("voz", "on" to false); calar(null); return }
+        val l = ligacao ?: return
+        if (!assistindo) return
+        if ((l.estado?.optInt("nivel") ?: 0) < 2) { Toast.makeText(this, "Atualize o app do celular deles para conversar.", Toast.LENGTH_LONG).show(); return }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 9); return
+        }
+        val c = ChaveVoz()
+        chaveVoz = c
+        btVoz.text = "Chamando…"
+        l.enviar("voz", "on" to true, "pub" to Base64.encodeToString(c.publica, Base64.NO_WRAP))
+        h.postDelayed(semResposta, 8000)
+    }
+
+    override fun onRequestPermissionsResult(codigo: Int, quais: Array<out String>, respostas: IntArray) {
+        if (codigo != 9) return
+        if (respostas.firstOrNull() == PackageManager.PERMISSION_GRANTED) alternarVoz()
+        else Toast.makeText(this, "Sem o microfone não dá para conversar. Libere em Ajustes, Apps, Painel da Família.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun conversar(m: JSONObject) {
+        val l = ligacao ?: return
+        val minha = chaveVoz ?: return
+        if (conversa != null) return
+        h.removeCallbacks(semResposta)
+        val cifra = minha.combinar(Base64.decode(m.getString("pub"), Base64.DEFAULT), l.aparelho.chave, souPainel = true)
+        val c = cifra?.let { Conversa(this, it, l::enviarSom) { motivo -> l.enviar("voz", "on" to false); calar(motivo) } }
+        val erro = if (c == null) "A conversa não pôde ser protegida" else runCatching { c.iniciar() }.exceptionOrNull()?.let { it.message ?: "O microfone não abriu" }
+        if (erro != null) { l.enviar("voz", "on" to false); calar(erro); return }
+        conversa = c
+        l.aoSom = c!!::receber
+        volumeControlStream = AudioManager.STREAM_VOICE_CALL
+        btVoz.text = "Desligar voz"
+        btMudo.text = "Ficar mudo"
+        btMudo.visibility = View.VISIBLE
+    }
+
+    private fun calar(motivo: String?) {
+        h.removeCallbacks(semResposta)
+        ligacao?.aoSom = null
+        conversa?.parar()
+        conversa = null
+        chaveVoz = null
+        volumeControlStream = AudioManager.USE_DEFAULT_STREAM_TYPE
+        btVoz.text = "Conversar"
+        btMudo.visibility = View.GONE
+        if (motivo != null) Toast.makeText(this, motivo, Toast.LENGTH_LONG).show()
+    }
+
+    private fun perguntarParada() {
+        parada?.dismiss()
+        parada = AlertDialog.Builder(this).setTitle("Ainda está ajudando?").setMessage("Sem uso, a ajuda encerra em 1 minuto.")
+            .setPositiveButton("Continuar") { _, _ -> ligacao?.enviar("continuar") }.setNegativeButton("Encerrar") { _, _ -> finish() }.show()
     }
 
     override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, a: Int) { superficie = Surface(t); comecar() }
@@ -164,8 +247,11 @@ class AjudaActivity : Activity(), Ligacao.Ouvinte, TextureView.SurfaceTextureLis
     private fun montar() {
         val raiz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val topo = linha().apply { setPadding(px(20), px(6), px(12), px(6)) }
-        titulo = TextView(this).apply { textSize = 18f; setTextColor(Color.WHITE) }
+        titulo = TextView(this).apply { textSize = 18f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setTextColor(Color.WHITE) }
         topo.addView(titulo, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        btMudo = botao("Ficar mudo") { conversa?.let { it.mudo = !it.mudo; btMudo.text = if (it.mudo) "Voltar a falar" else "Ficar mudo" } }.apply { visibility = View.GONE }
+        btVoz = botao("Conversar") { alternarVoz() }
+        for (b in listOf(btMudo, btVoz)) topo.addView(b, LinearLayout.LayoutParams(WRAP_CONTENT, px(40)).apply { marginEnd = px(8) })
         topo.addView(botao("Encerrar", cheio = R.color.vermelho) { finish() }, LinearLayout.LayoutParams(WRAP_CONTENT, px(40)))
         raiz.addView(topo)
 

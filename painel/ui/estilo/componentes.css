@@ -32,7 +32,7 @@ textarea.entrada { resize: none; display: block; }
 .celular b { font-weight: 600; } .celular b, .celular small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .celular small { font-size: var(--t-p); color: #c6dcd5; }
 .ponto { inline-size: 9px; block-size: 9px; border-radius: 50%; background: #7d9a91; }
-.ponto.on { background: #6fe3a8; } .ponto.pede { background: var(--ambar); box-shadow: 0 0 0 4px rgb(242 169 59 / .3); }
+.ponto.on { background: #6fe3a8; } .ponto.cuidado { background: var(--ambar); } .ponto.pede { background: var(--ambar); box-shadow: 0 0 0 4px rgb(242 169 59 / .3); }
 .celular .carga { font-size: var(--t-p); color: #c6dcd5; font-variant-numeric: tabular-nums; }
 
 .ferramentas { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e1); }

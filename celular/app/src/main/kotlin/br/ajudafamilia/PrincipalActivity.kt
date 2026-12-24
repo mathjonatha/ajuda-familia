@@ -102,31 +102,49 @@ class PrincipalActivity : TelaPais() {
                 }
             }
             s?.ajudando == true -> {
-                titulo("${cfg.familiar} está ajudando agora", R.color.ambar_escuro, meio)
+                titulo("${s.ajudante} está ajudando agora", R.color.ambar_escuro, meio)
                 botaoGigante("Encerrar ajuda", perigo = true) {
                     ServicoConexao.iniciar(this@PrincipalActivity, ServicoConexao.ENCERRAR)
                 }
+                if (s.conversando) botaoLeve("Desligar só a conversa") {
+                    ServicoConexao.iniciar(this@PrincipalActivity, ServicoConexao.CALAR)
+                }
             }
             else -> {
-                val esperando = s?.pedidoEnviado == true
-                titulo(when {
-                    esperando -> "Pedido enviado"
-                    s?.conectado == true -> "Tudo pronto"
-                    else -> "Sem internet"
-                }, if (esperando || s?.conectado == true) R.color.verde else R.color.vermelho, meio)
-                botaoGigante(if (esperando) "Pedir de novo" else "Pedir ajuda") {
+                val pediu = cfg.pedidoEm > 0
+                val conectado = s?.conectado == true
+                val internet = s?.temInternet() ?: true
+                val chegou = s?.chegouEm.orEmpty()
+                val negou = cfg.recusaram.sorted()
+                val (nome, texto) = when {
+                    pediu && chegou.isNotEmpty() -> "Pedido enviado" to "O aviso chegou no ${chegou.joinToString(" e no ")}. É só esperar.\nSe tiver pressa, telefone."
+                    pediu && negou.size == 1 -> "${negou[0]} não pode agora" to "${negou[0]} viu o seu pedido.\nSe tiver pressa, telefone."
+                    pediu && negou.isNotEmpty() -> "${negou.dropLast(1).joinToString(", ")} e ${negou.last()} não podem agora" to "Eles viram o seu pedido.\nSe tiver pressa, telefone."
+                    pediu && !internet -> "Sem internet" to "O pedido está guardado e vai sozinho quando a internet voltar.\nSe tiver pressa, telefone."
+                    pediu -> "Pedido guardado" to "Ainda não chegou a ninguém da família. O celular continua tentando sozinho.\nSe tiver pressa, telefone."
+                    conectado -> "Tudo pronto" to "Toque no botão verde quando precisar."
+                    !internet -> "Sem internet" to "Confira o Wi-Fi ou os dados móveis."
+                    s?.demorando == true -> "Serviço fora do ar" to "Sua internet está funcionando. Não precisa mexer em nada: volta sozinho.\nSe precisar de ajuda agora, telefone."
+                    else -> "Conectando…" to "Só um instante."
+                }
+                val cor = when {
+                    if (pediu) chegou.isNotEmpty() else conectado -> R.color.verde
+                    pediu && internet || nome == "Conectando…" -> R.color.ambar_escuro
+                    else -> R.color.vermelho
+                }
+                titulo(nome, cor, meio)
+                botaoGigante(if (pediu) "Pedir de novo" else "Pedir ajuda") {
                     ServicoConexao.iniciar(this@PrincipalActivity, ServicoConexao.PEDIR)
                 }
-                paragrafo(when {
-                    esperando -> "É só esperar. ${cfg.familiar} já recebeu o aviso."
-                    s?.conectado == true -> "Toque no botão verde quando precisar."
-                    else -> "Confira o Wi-Fi ou os dados móveis."
-                }, meio)
+                paragrafo(texto, meio)
+                if (pediu) botaoLeve("Já resolvi, cancelar o pedido") {
+                    ServicoConexao.iniciar(this@PrincipalActivity, ServicoConexao.CANCELAR)
+                }
             }
         }
         folga()
         if (cfg.preparado && cfg.pareado && Permissoes.faltam(this@PrincipalActivity))
-            botaoLeve("Uma permissão foi desligada. Toque para arrumar.") {
+            botaoLeve("Falta uma permissão. Toque para arrumar.") {
                 startActivity(Intent(this@PrincipalActivity, PreparoActivity::class.java))
             }
     }

@@ -1,15 +1,19 @@
 mod adb;
+mod alertas;
 mod aviso;
 mod config;
 mod conexao;
+mod copia;
 mod cripto;
 mod familia;
+mod tranca;
+mod voz;
 
 use config::{Aparelho, Config};
 use conexao::Ligacao;
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::{collections::HashMap, path::PathBuf, sync::Mutex};
+use std::{collections::HashMap, path::PathBuf, sync::{atomic::{AtomicBool, Ordering::Relaxed}, Mutex}};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_updater::UpdaterExt;
 use tokio::sync::watch;
@@ -26,6 +30,9 @@ struct Estado {
     cfg: Mutex<Config>,
     ligacoes: Mutex<HashMap<String, Ligacao>>,
     mudou: watch::Sender<()>,
+    copia_em_dia: AtomicBool,
+    aberta: AtomicBool,
+    pedindo: AtomicBool,
 }
 
 type Resp<T> = Result<T, String>;
@@ -73,6 +80,9 @@ struct Resumo {
     aparelhos: Vec<Value>,
     inicia_com_windows: bool,
     versao: String,
+    tem_copia: bool,
+    copia_em_dia: bool,
+    aberta: bool,
 }
 
 const ADB: &str = "adb/adb.exe";
@@ -123,11 +133,15 @@ async fn atualizar_painel(app: AppHandle) -> Resp<()> {
 #[tauri::command]
 fn carregar(app: AppHandle, e: State<Estado>) -> Resumo {
     let c = e.cfg.lock().unwrap().clone();
+    let aberta = tranca::aberta(&e).is_ok();
     Resumo {
+        aberta,
         versao: app.package_info().version.to_string(),
+        tem_copia: c.copia.is_some(),
+        copia_em_dia: e.copia_em_dia.load(Relaxed),
         inicia_com_windows: app.autolaunch().is_enabled().unwrap_or(false),
         aparelhos: c.aparelhos.iter().map(|a| json!({ "id": a.id, "nome": a.nome })).collect(),
-        servidor: c.servidor, token: c.token, familiar: c.familiar,
+        servidor: c.servidor, token: if aberta { c.token } else { String::new() }, familiar: c.familiar,
     }
 }
 
@@ -141,7 +155,8 @@ async fn conectar(app: AppHandle, id: Option<String>) -> Resp<()> {
 
 #[tauri::command]
 async fn salvar_config(app: AppHandle, servidor: String, token: String, familiar: String, inicia_com_windows: bool) -> Resp<()> {
-    let servidor = servidor.trim().trim_end_matches('/').to_string();
+    tranca::aberta(&app.state::<Estado>())?;
+    let servidor = config::endereco(&servidor);
     if !config::servidor_valido(&servidor) {
         return Err("Use um endereço wss://seu-dominio (ou ws://127.0.0.1:8787 para testar pelo cabo).".into());
     }
@@ -149,6 +164,7 @@ async fn salvar_config(app: AppHandle, servidor: String, token: String, familiar
         return Err("A senha do servidor precisa de pelo menos 24 caracteres.".into());
     }
     app.state::<Estado>().mudar(|c| {
+        if c.servidor != servidor { c.copia = None; c.apagar.clear() }
         c.servidor = servidor;
         c.token = token.trim().into();
         c.familiar = familiar.trim().into();
@@ -162,15 +178,73 @@ async fn salvar_config(app: AppHandle, servidor: String, token: String, familiar
     Ok(())
 }
 
-pub(crate) fn avisar_pedido(app: &AppHandle, id: &str) {
-    if let Ok((_, a)) = app.state::<Estado>().aparelho(id) {
-        aviso::mostrar(app, aviso::Pedido { id: a.id, nome: a.nome });
+#[tauri::command]
+async fn criar_copia(app: AppHandle, senha: String) -> Resp<()> {
+    let e = app.state::<Estado>();
+    tranca::aberta(&e)?;
+    if !tranca::confirmar(&app, "Confirme que é você para mudar a senha da família").await {
+        return Err("A senha não mudou: o Windows não confirmou que é você.".into());
     }
+    let c = e.cfg.lock().unwrap().clone();
+    if !config::servidor_valido(&c.servidor) { return Err("Configure o servidor primeiro.".into()) }
+    let segredo = copia::derivar(&c.servidor, &senha).await?;
+    copia::guardar(&c, &segredo).await?;
+    e.mudar(|n| {
+        if n.servidor != c.servidor { return Err("O servidor mudou. Tente de novo.".into()) }
+        n.trocar_copia(segredo.texto());
+        Ok(())
+    })
+}
+
+#[tauri::command]
+async fn recuperar(app: AppHandle, servidor: String, senha: String) -> Resp<usize> {
+    tranca::aberta(&app.state::<Estado>())?;
+    let servidor = config::endereco(&servidor);
+    if !config::servidor_valido(&servidor) { return Err("Confira o endereço do servidor.".into()) }
+    let nova = copia::buscar(&servidor, &copia::derivar(&servidor, &senha).await?).await?;
+    let n = nova.aparelhos.len();
+    app.state::<Estado>().mudar(|c| {
+        if !c.aparelhos.is_empty() { return Err("Este computador já tem celulares. A recuperação é para uma instalação nova.".into()) }
+        *c = nova;
+        Ok(())
+    })?;
+    Ok(n)
+}
+
+pub(crate) fn avisar_pedido(app: &AppHandle, id: &str, quando: u64) -> bool {
+    let antes = {
+        let p = app.state::<aviso::Pedidos>();
+        let mut p = p.0.lock().unwrap();
+        match p.get(id) {
+            Some(&(q, recusado)) if q == quando => Some(recusado),
+            _ => { p.insert(id.into(), (quando, false)); None }
+        }
+    };
+    if antes == Some(true) { return false }
+    if antes.is_none() {
+        if let Ok((_, a)) = app.state::<Estado>().aparelho(id) {
+            aviso::mostrar(app, aviso::Pedido { id: a.id, nome: a.nome, quando });
+        }
+    }
+    true
 }
 
 pub(crate) fn pedido_atendido(app: &AppHandle, id: &str) {
-    let e_este = app.state::<aviso::Atual>().0.lock().unwrap().as_ref().is_some_and(|p| p.id == id);
-    if e_este { aviso::fechar(app) }
+    app.state::<aviso::Pedidos>().0.lock().unwrap().retain(|k, p| k != id || p.1);
+    if aviso_de(app, id) { aviso::fechar(app); chamar_proximo(app) }
+}
+
+fn aviso_de(app: &AppHandle, id: &str) -> bool {
+    app.state::<aviso::Atual>().0.lock().unwrap().as_ref().is_some_and(|p| p.id == id)
+}
+
+fn chamar_proximo(app: &AppHandle) {
+    let mut espera: Vec<_> = app.state::<aviso::Pedidos>().0.lock().unwrap().iter()
+        .filter(|(_, p)| !p.1).map(|(id, p)| (p.0, id.clone())).collect();
+    espera.sort();
+    if let Some((quando, a)) = espera.into_iter().find_map(|(q, id)| app.state::<Estado>().aparelho(&id).ok().map(|(_, a)| (q, a))) {
+        aviso::mostrar(app, aviso::Pedido { id: a.id, nome: a.nome, quando });
+    }
 }
 
 #[tauri::command]
@@ -184,16 +258,39 @@ async fn responder_pedido(app: AppHandle, id: String, atender: bool) {
     if atender {
         mostrar(&app);
         let _ = app.emit_to("main", "atender", id);
+        return;
     }
+    let quando = app.state::<aviso::Pedidos>().0.lock().unwrap().get_mut(&id).map(|p| { p.1 = true; p.0 });
+    if let (Some(q), Some(l)) = (quando, app.state::<Estado>().ligacoes.lock().unwrap().get(&id)) {
+        let _ = l.tx.send(json!({ "t": "recusar", "quando": q }));
+    }
+    let _ = app.emit("aparelho", json!({ "id": id, "dados": { "msg": { "t": "atendido" } } }));
+    chamar_proximo(&app);
+}
+
+#[tauri::command]
+fn fechar_pedido(app: AppHandle, id: String) {
+    if aviso_de(&app, &id) { aviso::fechar(&app) }
+    pedido_atendido(&app, &id)
+}
+
+#[tauri::command]
+fn voz_enviar(e: State<Estado>, pedido: tauri::ipc::Request<'_>) -> Resp<()> {
+    tranca::aberta(&e)?;
+    let id = pedido.headers().get("id").and_then(|v| v.to_str().ok()).ok_or("Sem celular")?;
+    let tauri::ipc::InvokeBody::Raw(som) = pedido.body() else { return Err("Formato inesperado".into()) };
+    if let Some(l) = e.ligacoes.lock().unwrap().get(id) { let _ = l.som.try_send(som.clone()); }
+    Ok(())
 }
 
 #[tauri::command]
 fn convite_painel(e: State<Estado>) -> Resp<String> {
+    tranca::aberta(&e)?;
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
     let c = e.cfg.lock().unwrap().clone();
     if c.aparelhos.is_empty() { return Err("Adicione um celular primeiro.".into()) }
     let sala = c.familia.as_ref().map(|f| json!({ "i": f.id, "k": f.chave }));
-    let d = URL_SAFE_NO_PAD.encode(json!({ "s": c.servidor, "t": c.token, "f": c.familiar, "a": familia::lista(&c), "g": sala }).to_string());
+    let d = URL_SAFE_NO_PAD.encode(json!({ "s": c.servidor, "t": c.token, "f": c.familiar, "a": familia::lista(&c), "g": sala, "c": c.copia }).to_string());
     qr(&format!("ajudapainel://importar?d={d}"))
 }
 
@@ -204,6 +301,7 @@ fn qr(texto: &str) -> Resp<String> {
 
 #[tauri::command]
 async fn adicionar(app: AppHandle, nome: String) -> Resp<String> {
+    tranca::aberta(&app.state::<Estado>())?;
     let nome = nome.trim().to_string();
     if nome.is_empty() { return Err("Dê um nome ao celular.".into()) }
     let id = app.state::<Estado>().mudar(|c| {
@@ -231,6 +329,7 @@ pub(crate) fn receber_novo(app: &AppHandle, a: Aparelho) {
 
 #[tauri::command]
 fn renomear(e: State<Estado>, id: String, nome: String) -> Resp<()> {
+    tranca::aberta(&e)?;
     let nome = nome.trim().to_string();
     if nome.is_empty() { return Err("Dê um nome ao celular.".into()) }
     e.mudar(|c| {
@@ -240,10 +339,40 @@ fn renomear(e: State<Estado>, id: String, nome: String) -> Resp<()> {
 }
 
 #[tauri::command]
-fn remover(e: State<Estado>, id: String) -> Resp<()> {
-    e.mudar(|c| { c.aparelhos.retain(|a| a.id != id); Ok(()) })?;
-    e.ligacoes.lock().unwrap().remove(&id);
+async fn remover(app: AppHandle, e: State<'_, Estado>, id: String, senha: String) -> Resp<()> {
+    tranca::aberta(&e)?;
+    let c = e.cfg.lock().unwrap().clone();
+    if let Some(certa) = &c.copia {
+        if copia::derivar(&c.servidor, &senha).await.ok().map(|s| s.texto()).as_ref() != Some(certa) {
+            return Err("Esta não é a senha da família.".into());
+        }
+    }
+    tirar(&e, &id)?;
+    app.state::<alertas::Vigia>().esquecer(&id);
     Ok(())
+}
+
+fn tirar(e: &Estado, id: &str) -> Resp<()> {
+    e.mudar(|c| { c.aparelhos.retain(|a| a.id != id); Ok(()) })?;
+    e.ligacoes.lock().unwrap().remove(id);
+    Ok(())
+}
+
+pub(crate) fn receber_remocao(app: &AppHandle, id: &str) {
+    let e = app.state::<Estado>();
+    if e.aparelho(id).is_ok() && tirar(&e, id).is_ok() {
+        app.state::<alertas::Vigia>().esquecer(id);
+        pedido_atendido(app, id);
+        let _ = app.emit("lista", ());
+    }
+}
+
+pub(crate) fn receber_senha(app: &AppHandle, nova: String) {
+    let _ = app.state::<Estado>().mudar(|c| {
+        if c.copia.as_ref() == Some(&nova) { return Err(String::new()) }
+        c.trocar_copia(nova);
+        Ok(())
+    });
 }
 
 fn link(c: &Config, a: &Aparelho) -> String {
@@ -256,17 +385,20 @@ fn link(c: &Config, a: &Aparelho) -> String {
 
 #[tauri::command]
 fn convite(e: State<Estado>, id: String) -> Resp<String> {
+    tranca::aberta(&e)?;
     let (c, a) = e.aparelho(&id)?;
     qr(&link(&c, &a))
 }
 
 #[tauri::command]
 fn enviar(e: State<Estado>, id: String, msg: Value) -> Resp<()> {
+    if msg["t"] != "parar" { tranca::aberta(&e)? }
     e.ligacoes.lock().unwrap().get(&id).and_then(|l| l.tx.send(msg).ok()).ok_or("Sem ligação com este celular".into())
 }
 
 #[tauri::command]
 fn assistir(e: State<Estado>, id: String, canal: Channel<InvokeResponseBody>) -> Resp<()> {
+    tranca::aberta(&e)?;
     let l = e.ligacoes.lock().unwrap();
     *l.get(&id).ok_or("Sem ligação com este celular")?.video.lock().unwrap() = Some(canal);
     Ok(())
@@ -279,6 +411,7 @@ async fn usb_listar(app: AppHandle) -> Resp<Vec<adb::Usb>> {
 
 #[tauri::command]
 async fn usb_preparar(app: AppHandle, e: State<'_, Estado>, id: String, serial: String) -> Resp<()> {
+    tranca::aberta(&e)?;
     let exe = recurso(&app, ADB)?;
     let (c, a) = e.aparelho(&id)?;
     let apk = recurso(&app, "ajuda-da-familia.apk")?;
@@ -288,11 +421,15 @@ async fn usb_preparar(app: AppHandle, e: State<'_, Estado>, id: String, serial: 
     }).await
 }
 
+#[tauri::command]
+fn destrancar(app: AppHandle) { tranca::abrir(&app) }
+
 fn mostrar(app: &AppHandle) {
     if let Some(j) = app.get_webview_window("main") {
         let _ = j.show();
         let _ = j.unminimize();
         let _ = j.set_focus();
+        tranca::abrir(app);
     }
 }
 
@@ -304,14 +441,18 @@ pub fn executar() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--escondido"])))
         .setup(|app| {
             app.manage(aviso::Atual::default());
+            app.manage(aviso::Pedidos::default());
             let pasta = app.path().app_config_dir()?;
+            app.manage(alertas::Vigia::abrir(&pasta));
             let mut cfg = config::ler(&pasta)?;
             if cfg.familia.is_none() {
                 cfg.familia = Some(Aparelho::novo("Família".into()));
                 config::gravar(&pasta, &cfg)?;
             }
             let (mudou, ouvinte) = watch::channel(());
-            app.manage(Estado { pasta, cfg: Mutex::new(cfg), ligacoes: Mutex::default(), mudou });
+            app.manage(Estado { pasta, cfg: Mutex::new(cfg), ligacoes: Mutex::default(), mudou, copia_em_dia: AtomicBool::new(false), aberta: AtomicBool::new(false), pedindo: AtomicBool::new(false) });
+            alertas::vigiar(app.handle().clone());
+            copia::manter(app.handle().clone(), ouvinte.clone());
             familia::manter(app.handle().clone(), ouvinte);
             let abrir = MenuItem::with_id(app, "abrir", "Abrir", true, None::<&str>)?;
             let sair = MenuItem::with_id(app, "sair", "Sair", true, None::<&str>)?;
@@ -341,11 +482,13 @@ pub fn executar() {
                 api.prevent_close();
                 let _ = j.hide();
                 let _ = j.emit("escondida", ());
+                tranca::fechar(j.app_handle());
             }
         })
         .invoke_handler(tauri::generate_handler![
             carregar, conectar, salvar_config, adicionar, remover, convite, enviar, assistir, usb_listar, usb_preparar,
-            renomear, versoes, painel_novo, atualizar_painel, pedido_atual, responder_pedido, convite_painel
+            renomear, versoes, painel_novo, atualizar_painel, pedido_atual, responder_pedido, fechar_pedido, voz_enviar, convite_painel,
+            criar_copia, recuperar, destrancar
         ])
         .run(tauri::generate_context!())
         .expect("falha ao abrir o painel");

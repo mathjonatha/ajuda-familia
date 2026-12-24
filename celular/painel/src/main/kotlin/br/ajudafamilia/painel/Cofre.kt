@@ -16,8 +16,12 @@ import javax.crypto.spec.GCMParameterSpec
 
 class Aparelho(val id: String, var nome: String, val chave: ByteArray)
 
-class Dados(val servidor: String, val token: String, val familiar: String, val aparelhos: List<Aparelho>,
-    val familia: Aparelho?)
+class Dados(val servidor: String, val token: String,
+    val familiar: String, val aparelhos: List<Aparelho>,
+    val familia: Aparelho?,
+    val nome: String = familiar) {
+    var onde = "celular"
+}
 
 object Cofre {
     private const val NOME = "painel"
@@ -42,6 +46,9 @@ object Cofre {
     }
 
     fun ler(ctx: Context): Dados? = runCatching { abrir(ctx)?.let(::interpretar) }.getOrNull()
+        ?.apply { if (ctx.resources.configuration.smallestScreenWidthDp >= 600) onde = "tablet" }
+
+    fun mudarNome(ctx: Context, nome: String) = gravar(ctx, JSONObject(abrir(ctx)!!).put("eu", nome).toString())
 
     fun gravar(ctx: Context, json: String) {
         val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, chave()) }
@@ -56,6 +63,9 @@ object Cofre {
         val faltam = j.optJSONArray("p").itens().filter { it.getString("i") !in vieram }
         faltam.forEach { lista.put(it) }
         j.put("a", lista).put("f", m.optString("f")).put("p", JSONArray(faltam))
+        val daqui = j.opt("cp") as? String
+        val deLa = m.opt("c") as? String
+        if (daqui == null) j.put("c", deLa) else if (daqui == deLa) j.remove("cp")
         if (j.toString() == antes) return false
         interpretar(j.toString())
         gravar(ctx, j.toString())
@@ -98,9 +108,55 @@ object Cofre {
             val faltam = velho.optJSONArray("p").itens().filter { it.getString("i") !in vieram }
             faltam.forEach { a.put(it) }
             novo.put("p", JSONArray(faltam)).put("e", velho.optJSONArray("e") ?: JSONArray())
+            (velho.opt("cp") as? String)?.let { novo.put("c", it).put("cp", it) }
         }
+        (velho?.opt("eu") as? String)?.let { novo.put("eu", it) }
         gravar(ctx, novo.toString())
     }
+
+    private const val LIMPO = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+
+    fun segredo(ctx: Context): ByteArray? = runCatching {
+        (JSONObject(abrir(ctx)!!).opt("c") as? String)?.let { Base64.decode(it, LIMPO) }
+    }.getOrNull()
+
+    fun senhaPendente(ctx: Context): String? = runCatching { JSONObject(abrir(ctx)!!).opt("cp") as? String }.getOrNull()
+
+    fun trocarSenha(ctx: Context, senha: String) {
+        val d = ler(ctx)!!
+        val sala = checkNotNull(d.familia) { "Leia o código do computador mais uma vez antes de criar a senha." }
+        val novo = Copia.derivar(d.servidor, senha)
+        val velho = segredo(ctx)
+        fun item(a: Aparelho) = JSONObject().put("id", a.id).put("nome", a.nome).put("chave", Base64.encodeToString(a.chave, LIMPO))
+        Copia.guardar(d, novo, JSONObject().put("servidor", d.servidor).put("token", d.token).put("familiar", d.familiar)
+            .put("aparelhos", JSONArray(d.aparelhos.map(::item))).put("familia", item(sala)).toString().toByteArray())
+        val t = Base64.encodeToString(novo, LIMPO)
+        gravar(ctx, JSONObject(abrir(ctx)!!).put("c", t).put("cp", t).toString())
+        if (velho != null && !velho.contentEquals(novo)) runCatching { Copia.apagar(d, velho) }
+    }
+
+    fun entrar(ctx: Context, endereco: String, senha: String) {
+        val servidor = Copia.endereco(endereco)
+        check(servidorValido(servidor)) { "Confira o endereço do servidor." }
+        val s = Copia.derivar(servidor, senha)
+        val c = JSONObject(String(Copia.buscar(servidor, s)))
+        fun item(a: JSONObject) = JSONObject().put("i", a.getString("id")).put("n", a.getString("nome")).put("k", a.getString("chave"))
+        val j = JSONObject().put("s", servidor).put("t", c.getString("token")).put("f", c.optString("familiar"))
+            .put("a", JSONArray(c.getJSONArray("aparelhos").itens().map(::item))).put("g", item(c.getJSONObject("familia")))
+            .put("c", Base64.encodeToString(s, LIMPO)).toString()
+        interpretar(j)
+        gravar(ctx, j)
+    }
+
+    fun tirarPendente(ctx: Context, id: String): Boolean {
+        val j = JSONObject(abrir(ctx)!!)
+        if (j.optJSONArray("p").itens().none { it.getString("i") == id }) return false
+        for (k in listOf("a", "p")) j.put(k, JSONArray(j.getJSONArray(k).itens().filter { it.getString("i") != id }))
+        gravar(ctx, j.put("e", JSONArray(j.optJSONArray("e").textos() - id)).toString())
+        return true
+    }
+
+    private fun servidorValido(s: String) = Regex("wss://[^/ ?#@]+|ws://(127\\.0\\.0\\.1|localhost)(:\\d+)?").matches(s)
 
     fun convite(d: Dados, a: Aparelho): String = Uri.Builder().scheme("ajudafamilia").authority("parear")
         .appendQueryParameter("s", d.servidor).appendQueryParameter("i", a.id)
@@ -113,8 +169,7 @@ object Cofre {
         if (uri?.scheme != "ajudapainel" || uri.host != "importar") return null
         val t = String(Base64.decode(uri.getQueryParameter("d"), Base64.URL_SAFE))
         val d = interpretar(t)
-        val seguro = d.servidor.startsWith("wss://") || Regex("ws://(127\\.0\\.0\\.1|localhost)(:\\d+)?").matches(d.servidor)
-        val ok = seguro && d.token.isNotEmpty() && d.aparelhos.isNotEmpty() &&
+        val ok = servidorValido(d.servidor) && d.token.isNotEmpty() && d.aparelhos.isNotEmpty() &&
             d.aparelhos.all { Regex("[0-9a-f]{32}").matches(it.id) && it.chave.size == 32 }
         if (ok) t else null
     }.getOrNull()
@@ -124,6 +179,7 @@ object Cofre {
         val a: JSONArray = j.getJSONArray("a")
         return Dados(j.getString("s"), j.getString("t"), j.optString("f"), List(a.length()) {
             a.getJSONObject(it).run { Aparelho(getString("i"), getString("n"), Base64.decode(getString("k"), Base64.URL_SAFE)) }
-        }, j.optJSONObject("g")?.run { Aparelho(getString("i"), "Família", Base64.decode(getString("k"), Base64.URL_SAFE)) })
+        }, j.optJSONObject("g")?.run { Aparelho(getString("i"), "Família", Base64.decode(getString("k"), Base64.URL_SAFE)) },
+            j.optString("eu").ifBlank { j.optString("f") })
     }
 }

@@ -12,6 +12,7 @@ android {
 
 dependencies {
     api("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation("io.github.jaredmdobson:concentus:1.0.2")
     implementation("com.google.zxing:core:3.6.0")
     testImplementation("junit:junit:4.13.2")
 }

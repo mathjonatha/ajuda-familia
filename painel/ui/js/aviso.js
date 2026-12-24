@@ -1,4 +1,5 @@
 import { porIcones } from './icones.js';
+import './nativo.js';
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const cartao = document.querySelector('.cartao');
@@ -9,7 +10,9 @@ function mostrar(p) {
   if (!p) return;
   atual = p;
   document.getElementById('titulo').textContent = `${p.nome} precisa de ajuda`;
-  document.querySelector('time').textContent = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const d = new Date(p.quando || Date.now()), dias = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+  const dia = dias < 1 ? '' : dias === 1 ? 'ontem ' : `em ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} `;
+  document.querySelector('time').textContent = `${dia}às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
   cartao.classList.remove('sai');
   cartao.hidden = true;
   void cartao.offsetWidth;

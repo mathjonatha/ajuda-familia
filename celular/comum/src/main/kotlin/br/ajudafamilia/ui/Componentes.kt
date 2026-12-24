@@ -147,6 +147,19 @@ fun LinearLayout.cartao(nome: String, detalhe: String, cor: Int, acao: (() -> Un
     addView(linha, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dim(R.dimen.espaco_p) })
 }
 
+fun LinearLayout.alerta(s: String, acao: (() -> Unit)? = null) {
+    val p = dim(R.dimen.espaco_m)
+    addView(TextView(context).apply {
+        text = if (acao == null) s else "$s\nToque para resolver"
+        textSize = 16f; setTextColor(cor(R.color.ambar_escuro)); setPadding(p, p / 2, p, p / 2)
+        if (acao != null) {
+            minHeight = dim(R.dimen.toque); gravity = Gravity.CENTER_VERTICAL
+            background = RippleDrawable(ColorStateList.valueOf(0x220B6B57), null, GradientDrawable().apply { setColor(-1); cornerRadius = dim(R.dimen.canto).toFloat() })
+            setOnClickListener { acao() }
+        }
+    }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+}
+
 fun LinearLayout.botaoChamada(s: String, letra: Int, fundo: Int, acao: () -> Unit) {
     val g = dim(R.dimen.espaco_p)
     addView(Button(context).apply {

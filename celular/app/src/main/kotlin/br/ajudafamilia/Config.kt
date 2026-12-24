@@ -19,9 +19,12 @@ class Config(ctx: Context) {
     var permitida
         get() = p.getBoolean("permitida", true)
         set(v) = p.edit().putBoolean("permitida", v).apply()
-    var pedidoPendente
-        get() = p.getBoolean("pedido", false)
-        set(v) = p.edit().putBoolean("pedido", v).apply()
+
+    var pedidoEm
+        get() = p.getLong("pedido_em", 0).takeIf { it > 0 && System.currentTimeMillis() - it < 24 * 3600_000L } ?: 0L
+        set(v) = p.edit().putLong("pedido_em", v).remove("recusaram").apply()
+    val recusaram: Set<String> get() = p.getStringSet("recusaram", null)?.toSet() ?: emptySet()
+    fun recusou(nome: String) = p.edit().putStringSet("recusaram", recusaram + nome).apply()
 
     var preparado
         get() = p.getBoolean("preparado", false)
@@ -37,7 +40,7 @@ class Config(ctx: Context) {
     }
 
     fun parear(c: Convite) = p.edit()
-        .putBoolean("permitida", true).putBoolean("pedido", false)
+        .putBoolean("permitida", true).remove("pedido_em")
         .putString("servidor", c.servidor).putString("id", c.id).putString("chave", c.chave)
         .putString("token", c.token).putString("familiar", c.familiar).commit()
 }

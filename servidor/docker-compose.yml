@@ -4,6 +4,42 @@ services:
     restart: unless-stopped
     environment:
       AJUDA_TOKEN: ${AJUDA_TOKEN:?defina no .env}
+  copia:
+    image: nginx:1-alpine
+    restart: unless-stopped
+    environment:
+      AJUDA_TOKEN: ${AJUDA_TOKEN:?defina no .env}
+    command:
+      - sh
+      - -ec
+      - |
+        mkdir -p /dados/copia /dados/.tmp
+        chown -R nginx:nginx /dados
+        cat > /etc/nginx/conf.d/default.conf <<FIM
+        map_hash_bucket_size 256;
+        map \$$http_authorization \$$papel { default 0; "Bearer $$AJUDA_TOKEN" 1; }
+        limit_req_zone \$$http_x_real_ip zone=copia:1m rate=20r/m;
+        server {
+          listen 8080;
+          server_tokens off;
+          client_body_temp_path /dados/.tmp;
+          location ~ "^/copia/[0-9a-f]{64}\$$" {
+            root /dados;
+            access_log off;
+            limit_req zone=copia burst=20 nodelay;
+            limit_req_status 429;
+            client_max_body_size 64k;
+            set \$$acao \$$request_method\$$papel;
+            if (\$$acao !~ "^(GET[01]|PUT1|DELETE1)\$$") { return 403; }
+            dav_methods PUT DELETE;
+            add_header Cache-Control no-store;
+          }
+          location / { return 404; }
+        }
+        FIM
+        exec nginx -g 'daemon off;'
+    volumes: ["dados_copia:/dados"]
+    security_opt: ["no-new-privileges:true"]
   caddy:
     image: caddy:2
     restart: unless-stopped
@@ -15,3 +51,4 @@ services:
       - dados_caddy:/data
 volumes:
   dados_caddy:
+  dados_copia:

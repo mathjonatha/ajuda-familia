@@ -11,11 +11,15 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "br.ajudafamilia"
+        if (providers.gradleProperty("teste").isPresent) applicationIdSuffix = ".teste"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10
+        versionCode = 11
         versionName = "1.$versionCode"
+        val parada = providers.gradleProperty("parada").orNull?.takeIf { providers.gradleProperty("teste").isPresent } ?: "10"
+        resValue("integer", "parada_min", parada)
     }
+    buildFeatures { resValues = true }
     signingConfigs {
         create("familia") {
             storeFile = rootProject.file(assinatura.getProperty("arquivo", "assinatura.jks"))
@@ -40,4 +44,5 @@ android {
 
 dependencies {
     implementation(project(":comum"))
+    testImplementation("junit:junit:4.13.2")
 }

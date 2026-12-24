@@ -1,6 +1,7 @@
 package br.ajudafamilia
 
 import android.app.AlertDialog
+import android.text.format.DateUtils
 import android.widget.LinearLayout
 import br.ajudafamilia.ui.barra
 import br.ajudafamilia.ui.botaoLeve
@@ -23,6 +24,16 @@ class AjustesActivity : TelaPais() {
             rotulo("Atalho")
             botaoLeve("Colocar “Pedir ajuda” na tela inicial") { BotaoInicial.fixar(tela) }
         }
+        val ajudas = Historico(tela).lista().take(5)
+        if (ajudas.isNotEmpty()) {
+            rotulo("Últimas ajudas")
+            ajudas.forEach { a ->
+                val quando = DateUtils.formatDateTime(tela, a.optLong("em"),
+                    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_NO_YEAR)
+                val minutos = (a.optLong("fim") - a.optLong("em") + 59_999) / 60_000
+                paragrafo("${a.optString("nome")}, $quando" + if (minutos > 0) ", $minutos min" else "")
+            }
+        }
         folga()
         if (cfg.pareado) {
             rotulo("Quem ajuda: ${cfg.familiar}")
@@ -36,6 +47,7 @@ class AjustesActivity : TelaPais() {
             }
             else paragrafo("A ajuda está desligada. Para ligar, volte à tela inicial.")
         }
+        rotulo("Versão ${packageManager.getPackageInfo(packageName, 0).versionName}")
     }
 
     private fun confirmar(titulo: String, aviso: String, manter: String, fazer: String, certeza: String, acao: () -> Unit) {

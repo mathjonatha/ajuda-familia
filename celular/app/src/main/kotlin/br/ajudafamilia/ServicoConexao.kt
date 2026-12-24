@@ -1,5 +1,6 @@
 package br.ajudafamilia
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.KeyguardManager
@@ -8,9 +9,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -21,6 +24,7 @@ import android.media.projection.MediaProjectionManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Binder
 import android.os.Build
@@ -32,10 +36,10 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Base64
 import android.util.Log
 import android.widget.Toast
 import br.ajudafamilia.ui.Tela
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -46,21 +50,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 class ServicoConexao : Service() {
     private val h = Handler(Looper.getMainLooper())
-    private val http = OkHttpClient.Builder()
-        .pingInterval(50, TimeUnit.SECONDS)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.SECONDS)
-        .build()
+    private val http = Rede.cliente()
     lateinit var cfg: Config
         private set
 
     private var ws: WebSocket? = null
     private val sessoes = ConcurrentHashMap<Int, Cripto>()
     private val nomes = HashMap<Int, String>()
+    private val ondes = HashMap<Int, String>()
     @Volatile private var ativo = 0
     private var tentativas = 0
     private var transmissor: Transmissor? = null
@@ -72,9 +73,19 @@ class ServicoConexao : Service() {
 
     var conectado = false
         private set
-    var pedidoEnviado = false
-        private set
+    private val chegou = LinkedHashSet<String>()
+    val chegouEm: List<String> get() = chegou.toList()
+    private var semServidorDesde = SystemClock.elapsedRealtime()
+    val demorando get() = !conectado && SystemClock.elapsedRealtime() - semServidorDesde > 20_000
     val ajudando get() = modo != "parado"
+    val ajudante get() = nomes[ativo] ?: cfg.familiar
+    private var avisouParada = false
+    private val paradaMin by lazy { resources.getInteger(R.integer.parada_min) }
+    private lateinit var historico: Historico
+    private lateinit var apps: AppsNovos
+    @Volatile private var conversa: Conversa? = null
+    private var vozPedida: JSONObject? = null
+    val conversando get() = conversa != null
 
     override fun onBind(intent: Intent?): IBinder = Binder()
 
@@ -82,12 +93,19 @@ class ServicoConexao : Service() {
         super.onCreate()
         instancia = this
         cfg = Config(this)
+        historico = Historico(this)
+        apps = AppsNovos(this)
         Atualizador.aoAvisar = ::avisarAtualizacao
         Atualizador.abridor = { ServicoAcesso.instancia }
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
             NotificationChannel(CANAL_PRONTO, "Pronto para ajudar", NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(CANAL_AJUDA, "Ajuda em andamento", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(CANAL_CUIDADO, "Cuidado com golpes", NotificationManager.IMPORTANCE_HIGH),
         ))
+        registerReceiver(aoInstalar, IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply {
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addDataScheme("package")
+        })
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(rede)
     }
 
@@ -105,6 +123,8 @@ class ServicoConexao : Service() {
             ENCERRAR -> pararTransmissao("O celular encerrou a ajuda")
             RECONECTAR -> desconectar()
             PEDIR -> pedirAjuda()
+            CANCELAR -> { cfg.pedidoEm = 0; chegou.clear(); enviarTodos(JSONObject().put("t", "atendido")); Tela.atualizar() }
+            CALAR -> pararConversa("A conversa foi desligada no celular")
         }
         if (!cfg.pareado || !cfg.permitida) {
             pararTransmissao("A ajuda foi desligada no celular")
@@ -114,6 +134,7 @@ class ServicoConexao : Service() {
         }
         ServicoAcesso.religarSePreciso(this)
         agendarVigia()
+        conferirApps()
         if (ws == null) conectar()
     }
 
@@ -124,6 +145,7 @@ class ServicoConexao : Service() {
 
     override fun onDestroy() {
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(rede) }
+        runCatching { unregisterReceiver(aoInstalar) }
         h.removeCallbacksAndMessages(null)
         pararTransmissao(null)
         desconectar()
@@ -164,10 +186,20 @@ class ServicoConexao : Service() {
     }
 
     private fun aoCair() {
+        if (conectado) semServidorDesde = SystemClock.elapsedRealtime()
         conectado = false
         sessoes.clear()
+        h.removeCallbacks(redesenhar)
+        h.postDelayed(redesenhar, 21_000)
         pararTransmissao(null)
         Tela.atualizar()
+    }
+
+    private val redesenhar = Runnable { Tela.atualizar() }
+
+    fun temInternet(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     }
 
     private inner class Ouvinte : WebSocketListener() {
@@ -194,6 +226,7 @@ class ServicoConexao : Service() {
             if (m[0] == Cripto.OLA) { c.receberOla(m); return }
             val claro = c.decifrar(m) ?: return
             if (claro.isEmpty()) return
+            if (claro[0] == Quadro.VOZ.code.toByte()) { if (n == ativo) conversa?.receber(claro); return }
             if (claro[0] != 'J'.code.toByte()) return
             val json = runCatching { JSONObject(String(claro, 1, claro.size - 1)) }.getOrNull() ?: return
             if (json.optString("t") == "ack") { if (n == ativo) transmissor?.confirmar(json.optInt("seq")); return }
@@ -242,15 +275,39 @@ class ServicoConexao : Service() {
 
     private fun comando(n: Int, j: JSONObject) {
         val acesso = ServicoAcesso.instancia
-        when (val t = j.getString("t")) {
+        val t = j.getString("t")
+        if (ajudando && n == ativo && t !in SEM_USO) usou()
+        when (t) {
             "ola" -> {
+                val onde = j.optString("onde").takeIf { it in setOf("computador", "celular", "tablet") }
+                if (onde != null) ondes[n] = onde else ondes.remove(n)
                 j.optString("nome").trim().take(40).takeIf { it.isNotEmpty() }?.let { nome ->
                     nomes[n] = nome
-                    if (!ajudando && nome != cfg.familiar) { cfg.familiar = nome; Tela.atualizar() }
+                    if ((onde == null || onde == "computador") && nome != cfg.familiar) { cfg.familiar = nome; Tela.atualizar() }
                 }
                 enviarEstado(n)
-                if (cfg.pedidoPendente && enviarPedido()) { cfg.pedidoPendente = false; pedidoEnviado = true; Tela.atualizar() }
+                enviarPedido(n)
             }
+            "recebi" -> if (cfg.pedidoEm > 0 && j.optLong("quando") == cfg.pedidoEm) {
+                val primeiro = chegou.isEmpty()
+                if (chegou.add("${ondes[n] ?: "aparelho"} de ${nomes[n] ?: cfg.familiar}")) Tela.atualizar()
+                if (primeiro) dizer("O aviso chegou no ${chegou.first()}.")
+            }
+            "recusar" -> if (cfg.pedidoEm > 0 && j.optLong("quando") == cfg.pedidoEm) {
+                val nome = nomes[n] ?: cfg.familiar
+                cfg.recusou(nome)
+                chegou.removeAll { it.endsWith(" de $nome") }
+                nomes.filterValues { it == nome }.keys.forEach { enviar(it, JSONObject().put("t", "atendido")) }
+                dizer("$nome não pode agora. Se tiver pressa, telefone.")
+                Tela.atualizar()
+            }
+            "visto" -> if (n == ativo) acesso?.fotoVista(j.optInt("seq"))
+            "voz" -> if (n == ativo && ajudando) { if (j.optBoolean("on")) iniciarConversa(j) else pararConversa(null) }
+            "continuar" -> {}
+            "historico" -> enviar(n, JSONObject().put("t", "historico").put("lista", JSONArray(historico.lista())))
+            "app_ok" -> { apps.confiar(j.getString("pkg")); avisos().cancel(j.getString("pkg").hashCode()); enviarEstado() }
+            "app_tirar" -> (acesso ?: this).startActivity(
+                Intent(Intent.ACTION_DELETE, Uri.fromParts("package", j.getString("pkg"), null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             "iniciar" -> {
                 qualidade = Qualidade(
                     j.optInt("lado", 1280).coerceIn(480, 1920),
@@ -258,7 +315,10 @@ class ServicoConexao : Service() {
                 )
                 if (ajudando && ativo != n) pararTransmissao("A ajuda continua em outro aparelho")
                 ativo = n
-                nomes[n]?.let { cfg.familiar = it }
+                if (!ajudando) historico.comecou(ajudante, cfg.pedidoEm)
+                usou()
+                cfg.pedidoEm = 0
+                chegou.clear()
                 enviarTodos(JSONObject().put("t", "atendido"))
                 iniciarTransmissao()
             }
@@ -296,16 +356,26 @@ class ServicoConexao : Service() {
     }
 
     private fun pedirAjuda() {
-        val foi = enviarPedido()
-        cfg.pedidoPendente = !foi
-        pedidoEnviado = foi
-        Toast.makeText(this, if (foi) "Pedido enviado. ${cfg.familiar} já recebeu o aviso."
-            else "O pedido chega quando o computador da família ligar. Se tiver pressa, telefone.", Toast.LENGTH_LONG).show()
+        cfg.pedidoEm = System.currentTimeMillis()
+        chegou.clear()
+        val foi = sessoes.keys.map(::enviarPedido).any { it }
+        dizer(if (foi) "Pedindo ajuda…" else "O pedido está guardado e vai sozinho quando a família se conectar. Se tiver pressa, telefone.")
+        h.removeCallbacks(conferirPedido)
+        h.postDelayed(conferirPedido, 10_000)
         Tela.atualizar()
     }
 
-    private fun enviarPedido(): Boolean =
-        enviarTodos(JSONObject().put("t", "ajuda").put("quando", System.currentTimeMillis()))
+    private val conferirPedido = Runnable {
+        if (cfg.pedidoEm > 0 && chegou.isEmpty() && cfg.recusaram.isEmpty() && sessoes.isNotEmpty() && !ajudando) { desconectar(); conectar() }
+    }
+
+    private fun enviarPedido(n: Int): Boolean {
+        val quando = cfg.pedidoEm
+        if (quando == 0L || nomes[n] in cfg.recusaram) { enviar(n, JSONObject().put("t", "atendido")); return false }
+        return enviar(n, JSONObject().put("t", "ajuda").put("quando", quando))
+    }
+
+    private fun dizer(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
     fun enviarEstado(para: Int? = null) {
         val bat = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -332,6 +402,9 @@ class ServicoConexao : Service() {
             .put("acessibilidade", ServicoAcesso.instancia != null)
             .put("captura_direta", Permissoes.capturaDireta(this))
             .put("modo", modo)
+            .put("nivel", 2)
+            .put("faltam", JSONArray(Permissoes.passos(this).filter { !it.ok }.map { it.nome }))
+            .put("apps", apps.avisos())
         if (para != null) enviar(para, estado) else enviarTodos(estado)
         h.removeCallbacks(estadoPeriodico)
         h.postDelayed(estadoPeriodico, 60_000)
@@ -365,17 +438,16 @@ class ServicoConexao : Service() {
 
     private fun iniciarTransmissao() {
         limparTransmissao()
-        pedidoEnviado = false
         @Suppress("DEPRECATION")
         getSystemService(PowerManager::class.java).newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "ajuda:acordar",
         ).acquire(5000)
         despertador = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ajuda:sessao").apply { acquire(4 * 3600_000L) }
-        ServicoAcesso.instancia?.mostrarCamada(cfg.familiar)
+        ServicoAcesso.instancia?.mostrarCamada(ajudante)
         mudarModo("fotos")
         runCatching { ajustarAviso() }.onFailure { Log.w(TAG, "aviso da ajuda", it) }
-        ServicoAcesso.instancia?.iniciarFotos(qualidade.lado, ::enviarQuadro)
+        ServicoAcesso.instancia?.iniciarFotos(qualidade.lado, ativo in ondes, ::enviarQuadro)
         pedirCaptura()
     }
 
@@ -413,7 +485,7 @@ class ServicoConexao : Service() {
                 override fun onStop() { if (projecao === p) aoPerderVideo("sistema") }
             }, h)
             transmissor = Transmissor(this, p, qualidade, ::enviarQuadro) { m -> h.post { if (projecao === p) aoPerderVideo(m) } }
-                .also { it.iniciar() }
+                .also { it.iniciar(); if (conversando) it.conversa(true) }
             ServicoAcesso.instancia?.pararFotos()
             mudarModo("video")
         }.onFailure { consentimento = null; aoPerderVideo(it.message ?: "falha") }
@@ -428,7 +500,7 @@ class ServicoConexao : Service() {
         val acesso = ServicoAcesso.instancia
         if (acesso == null) { pararTransmissao("O Android interrompeu a captura"); return }
         mudarModo("fotos")
-        acesso.iniciarFotos(qualidade.lado, ::enviarQuadro)
+        acesso.iniciarFotos(qualidade.lado, ativo in ondes, ::enviarQuadro)
         h.removeCallbacks(voltarVideo)
         h.postDelayed(voltarVideo, 3000)
     }
@@ -453,6 +525,9 @@ class ServicoConexao : Service() {
 
     fun pararTransmissao(motivo: String?) {
         if (!ajudando) return
+        h.removeCallbacks(conferirUso)
+        pararConversa(null)
+        historico.terminou()
         limparTransmissao()
         ServicoAcesso.instancia?.esconderCamada()
         mudarModo("parado", motivo)
@@ -465,30 +540,125 @@ class ServicoConexao : Service() {
         Tela.atualizar()
     }
 
+    private fun usou() {
+        avisouParada = false
+        h.removeCallbacks(conferirUso)
+        h.postDelayed(conferirUso, (paradaMin - 1) * 60_000L)
+    }
+
+    private val conferirUso = object : Runnable {
+        override fun run() {
+            if (!ajudando) return
+            if (conversando) { usou(); return }
+            if (avisouParada) { pararTransmissao("A ajuda encerrou depois de $paradaMin minutos sem uso"); return }
+            avisouParada = true
+            enviar(ativo, JSONObject().put("t", "parada_em").put("seg", 60))
+            h.postDelayed(this, 60_000)
+        }
+    }
+
+    private fun iniciarConversa(j: JSONObject) {
+        pararConversa(null)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            vozPedida = j
+            enviar(ativo, JSONObject().put("t", "voz").put("fase", "permissao"))
+            (ServicoAcesso.instancia ?: this).startActivity(Intent(this, PedirMicrofoneActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        val minha = ChaveVoz()
+        val cifra = minha.combinar(Base64.decode(j.getString("pub"), Base64.DEFAULT), cfg.chave, souPainel = false) ?: error("A conversa não pôde ser protegida")
+        val n = ativo
+        val c = Conversa(this, cifra, enviar = { som ->
+            if ((ws?.queueSize() ?: 0) < 64_000) enviarBytes(n, som)
+        }, aoParar = ::pararConversa)
+        conversa = c
+        runCatching { ajustarAviso() }.onFailure { Log.w(TAG, "aviso da conversa", it) }
+        runCatching { c.iniciar() }.onFailure {
+            Log.w(TAG, "conversa", it)
+            pararConversa(it.message ?: "O microfone não abriu")
+            return
+        }
+        enviar(n, JSONObject().put("t", "voz").put("fase", "ligada").put("pub", Base64.encodeToString(minha.publica, Base64.NO_WRAP)))
+        historico.conversou()
+        transmissor?.conversa(true)
+        ServicoAcesso.instancia?.ouvindo(true)
+        Tela.atualizar()
+    }
+
+    fun microfoneRespondido(sim: Boolean) {
+        val j = vozPedida ?: return
+        vozPedida = null
+        if (!ajudando) return
+        if (sim) iniciarConversa(j) else enviar(ativo, JSONObject().put("t", "voz").put("fase", "desligada").put("motivo", "O microfone não foi liberado no celular"))
+    }
+
+    private fun pararConversa(motivo: String?) {
+        vozPedida = null
+        val c = conversa ?: return
+        conversa = null
+        c.parar()
+        transmissor?.conversa(false)
+        ServicoAcesso.instancia?.ouvindo(false)
+        enviar(ativo, JSONObject().put("t", "voz").put("fase", "desligada").put("motivo", motivo ?: ""))
+        if (ajudando) runCatching { ajustarAviso() }
+        Tela.atualizar()
+    }
+
+    private val aoInstalar = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, i: Intent) {
+            if (i.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+            if (i.action == Intent.ACTION_PACKAGE_ADDED) conferirApps()
+            else { i.data?.schemeSpecificPart?.let { avisos().cancel(it.hashCode()) }; if (sessoes.isNotEmpty()) enviarEstado() }
+        }
+    }
+
+    private fun conferirApps() {
+        val quietos = ajudando
+        thread(name = "apps") {
+            val novos = runCatching { apps.conferir(quietos) }.onFailure { Log.w(TAG, "apps", it) }.getOrDefault(emptyList())
+            if (novos.isNotEmpty()) h.post { novos.forEach(::avisarApp); if (sessoes.isNotEmpty()) enviarEstado() }
+        }
+    }
+
+    private fun avisos() = getSystemService(NotificationManager::class.java)
+
+    private fun avisarApp(a: JSONObject) {
+        val texto = if (a.getString("motivo") == "remoto") "Com ele, outra pessoa pode mexer no seu celular. Se alguém pediu para instalar por telefone ou mensagem, pode ser golpe: desligue e peça ajuda à família."
+            else "Ele não veio da loja de apps. Se alguém mandou por telefone ou mensagem, pode ser golpe: não abra e peça ajuda à família."
+        @Suppress("DEPRECATION")
+        val n = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CANAL_CUIDADO) else Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH))
+            .setSmallIcon(R.drawable.ic_aviso).setColor(getColor(R.color.vermelho))
+            .setContentTitle("Foi você que instalou “${a.getString("nome")}”?").setContentText(texto)
+            .setStyle(Notification.BigTextStyle().bigText(texto)).setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(this, 6, Intent(this, PrincipalActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .addAction(Notification.Action.Builder(null, "PEDIR AJUDA", intencao(this, PEDIR, 3)).build())
+        avisos().notify(a.getString("pkg").hashCode(), n.build())
+    }
+
     private fun primeiroPlano(captura: Boolean) {
         val abrir = PendingIntent.getActivity(this, 0, Intent(this, PrincipalActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         @Suppress("DEPRECATION")
         val n = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, if (ajudando) CANAL_AJUDA else CANAL_PRONTO)
             else Notification.Builder(this).setPriority(if (ajudando) Notification.PRIORITY_HIGH else Notification.PRIORITY_LOW))
             .setSmallIcon(R.drawable.ic_aviso)
-            .setContentTitle(if (ajudando) "${cfg.familiar} está ajudando" else "Ajuda da Família")
-            .setContentText(if (ajudando) "Sua tela está sendo vista" else "Pronto para receber ajuda")
+            .setContentTitle(if (ajudando) "$ajudante está ajudando" else "Ajuda da Família")
+            .setContentText(if (conversando) "Sua tela está sendo vista e o microfone está ligado" else if (ajudando) "Sua tela está sendo vista" else "Pronto para receber ajuda")
             .setContentIntent(abrir).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
             .setColor(getColor(R.color.verde)).setCategory(Notification.CATEGORY_SERVICE)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
         if (ajudando) {
             n.addAction(Notification.Action.Builder(null, "ENCERRAR AJUDA", intencao(this, ENCERRAR, 1)).build())
+            if (conversando) n.addAction(Notification.Action.Builder(null, "DESLIGAR A CONVERSA", intencao(this, CALAR, 7)).build())
         } else {
             n.addAction(Notification.Action.Builder(null, "PEDIR AJUDA", intencao(this, PEDIR, 3)).build())
         }
-        when {
-            Build.VERSION.SDK_INT >= 34 -> startForeground(1, n.build(),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
-                    (if (captura) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0))
-            Build.VERSION.SDK_INT >= 29 && captura ->
-                startForeground(1, n.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-            Build.VERSION.SDK_INT >= 29 -> startForeground(1, n.build(), 0)
-            else -> startForeground(1, n.build())
+        val tela = if (captura || transmissor != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0
+        val voz = if (conversando && Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+        val base = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        if (Build.VERSION.SDK_INT < 29) startForeground(1, n.build())
+        else runCatching { startForeground(1, n.build(), base or tela or voz) }.onFailure {
+            if (voz == 0) throw it
+            startForeground(1, n.build(), base or tela)
         }
     }
 
@@ -501,7 +671,11 @@ class ServicoConexao : Service() {
         private const val TAG = "AjudaConexao"
         private const val CANAL_PRONTO = "pronto"
         private const val CANAL_AJUDA = "ajuda"
+        private const val CANAL_CUIDADO = "cuidado"
+        private val SEM_USO = setOf("ola", "estado", "quadro_chave", "visto", "recebi")
         const val PEDIR = "pedir"
+        const val CANCELAR = "cancelar"
+        const val CALAR = "calar"
         const val ENCERRAR = "encerrar"
         const val RECONECTAR = "reconectar"
         var instancia: ServicoConexao? = null

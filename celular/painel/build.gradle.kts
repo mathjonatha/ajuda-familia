@@ -11,9 +11,10 @@ android {
     compileSdk = 37
     defaultConfig {
         applicationId = "br.ajudafamilia.painel"
+        if (providers.gradleProperty("teste").isPresent) applicationIdSuffix = ".teste"
         minSdk = 24
         targetSdk = 36
-        versionCode = 9
+        versionCode = 11
         versionName = "1.$versionCode"
         resValue("bool", "protegido", (!providers.gradleProperty("fotos").isPresent).toString())
     }
@@ -34,10 +35,16 @@ android {
             signingConfig = signingConfigs.getByName("familia")
         }
     }
+    packaging { resources.excludes += setOf("org/bouncycastle/**", "META-INF/versions/**") }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
-dependencies { implementation(project(":comum")) }
+dependencies {
+    implementation(project(":comum"))
+    implementation("org.bouncycastle:bcprov-jdk18on:1.82")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
+}

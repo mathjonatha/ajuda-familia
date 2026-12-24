@@ -1,3 +1,10 @@
 {$AJUDA_DOMINIO} {
-	reverse_proxy servidor:8787
+	handle /copia/* {
+		reverse_proxy copia:8080 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		reverse_proxy servidor:8787
+	}
 }

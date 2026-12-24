@@ -1,4 +1,5 @@
 import { $, app, mandar } from './nucleo.js';
+import * as voz from './voz.js';
 
 const tela = $('video').getContext('2d', { desynchronized: true });
 let decod = null, esperandoChave = true;
@@ -30,6 +31,7 @@ function nomeCodec(b) {
 export function quadro(dono, buf) {
   if (dono !== app.atual) return;
   const v = new DataView(buf);
+  if (v.getUint8(0) === 65) return voz.tocar(dono, new Uint8Array(buf, 1));
   const tipo = v.getUint8(0), chave = v.getUint8(1) === 1, w = v.getUint16(10), h = v.getUint16(12);
   const dados = new Uint8Array(buf, 14);
   if (tipo === 73) {

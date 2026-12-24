@@ -45,7 +45,6 @@ const pos = (e) => {
 const novo = (tipo, pts, texto = '') => ({ id: crypto.randomUUID(), tipo, cor, esp: 6, pts, texto });
 const mandarDesenho = (d, fim) => mandar({ t: 'desenho', ...d, fim, dura: some ? 6 : 0 });
 
-mold.addEventListener('contextmenu', (e) => e.preventDefault());
 mold.addEventListener('pointerdown', (e) => {
   $('vista').focus();
   if (!transmitindo(app.atual)) return;

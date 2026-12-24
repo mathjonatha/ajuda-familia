@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -29,6 +30,7 @@ import br.ajudafamilia.painel.R as P
 
 class PedidoActivity : Activity() {
     private var id = ""
+    private var quando = 0L
 
     override fun onCreate(estado: Bundle?) {
         super.onCreate(estado)
@@ -81,8 +83,10 @@ class PedidoActivity : Activity() {
             if (forte) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(8) })
         texto("$nome precisa de ajuda", 30f, Color.WHITE, true)
-        val hora = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(i.getLongExtra("quando", System.currentTimeMillis())))
-        texto("Tocou em “Pedir ajuda” às $hora", 18f, getColor(P.color.palco_suave), false)
+        quando = i.getLongExtra("quando", System.currentTimeMillis())
+        val dia = if (DateUtils.isToday(quando)) DateFormat.getTimeInstance(DateFormat.SHORT) else DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+        val hora = dia.format(Date(quando))
+        texto("Tocou em “Pedir ajuda” ${if (DateUtils.isToday(quando)) "às" else "em"} $hora", 18f, getColor(P.color.palco_suave), false)
 
         val botoes = LinearLayout(this)
         botoes.botaoChamada("Agora não", Color.WHITE, getColor(P.color.palco_controle)) { recusar() }
@@ -92,7 +96,7 @@ class PedidoActivity : Activity() {
     }
 
     private fun recusar() {
-        ServicoPainel.atendido(this, id)
+        ServicoPainel.recusar(this, id)
         finish()
     }
 

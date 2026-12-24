@@ -2,9 +2,11 @@ import { $, app, Channel, dizer, emAjuda, invoke, listen, mandar, online, transm
 import { porIcones } from './icones.js';
 import { aparelho, botao, dados as colunas, elo, faixa, itemCelular } from './componentes.js';
 import * as video from './video.js';
+import * as voz from './voz.js';
 import { recomecar } from './desenho.js';
 import * as janelas from './janelas.js';
 import './janela.js';
+import './nativo.js';
 
 porIcones();
 janelas.ligarJanelas({ recarregar: carregar, escolher, atualizar, reconectar: () => reconectar() });
@@ -15,6 +17,12 @@ function frase(a) {
   return { pronta: 'Disponível', ausente: 'Sem conexão', conectando: 'Conectando…', caiu: 'Servidor fora do ar', recusada: 'Parado' }[a.ligacao] ?? 'Sem servidor';
 }
 
+function quando(ms) {
+  const d = new Date(ms), dia = (x) => new Date(x).setHours(0, 0, 0, 0), dias = Math.round((dia(Date.now()) - dia(ms)) / 864e5);
+  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return `${dias === 0 ? 'hoje' : dias === 1 ? 'ontem' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${hora}`;
+}
+
 function mostrar() {
   const { aparelhos, atual: a } = app;
   $('vazia').hidden = aparelhos.size > 0;
@@ -22,7 +30,7 @@ function mostrar() {
   $('lista').replaceChildren(...[...aparelhos.values()].map((x) => itemCelular({
     nome: x.nome, frase: frase(x), atual: x === a,
     carga: online(x) && x.estado ? `${x.estado.bateria}%` : '',
-    ponto: x.pede ? 'pede' : online(x) ? 'on' : '',
+    ponto: x.pede ? 'pede' : online(x) ? (x.alertas?.length ? 'cuidado' : 'on') : '',
   }, () => escolher(x))));
 
   const vendo = emAjuda(a), e = a?.estado;
@@ -30,7 +38,8 @@ function mostrar() {
   $('btEditar').hidden = !a || vendo;
   $('trabalho').hidden = !vendo;
   $('inicio').hidden = vendo;
-  $('qualidade').hidden = $('btEncerrar').hidden = !vendo;
+  $('qualidade').hidden = $('btEncerrar').hidden = $('btVoz').hidden = !vendo;
+  $('parada').hidden = !vendo || !a.parada;
   $('nome').textContent = a?.nome ?? '';
   $('situacao').textContent = online(a) && e ? e.modelo : '';
   $('modoFotos').hidden = a?.modo !== 'fotos';
@@ -44,10 +53,12 @@ function inicio(a, e) {
   if (!a) {
     h.textContent = 'Vamos ligar o primeiro celular';
     p.textContent = 'Conecte o celular no cabo USB. O painel instala o app e deixa tudo pronto.';
-    heroi.append(aparelho(0, 'apagado'), h, p, botao('Adicionar celular', janelas.adicionar, { estilo: 'cheio grande', img: 'adicionar' }));
+    heroi.append(aparelho(0, 'apagado'), h, p, botao('Adicionar celular', janelas.adicionar, { estilo: 'cheio grande', img: 'adicionar' }),
+      elo('Já tenho a senha da família', janelas.voltar));
   } else if (!online(a)) {
     h.textContent = { conectando: 'Conectando…', ausente: 'Celular sem conexão', recusada: 'Conexão parada' }[a.ligacao] ?? 'Servidor fora do ar';
-    p.textContent = a.erro || (a.ligacao === 'ausente' ? 'Ele aparece aqui assim que tiver internet. Se nunca foi preparado, ligue o cabo USB.' : '');
+    p.textContent = a.erro || (a.ligacao !== 'ausente' ? '' : a.visto ? `Visto por último ${quando(a.visto)}. Ele volta sozinho quando tiver internet.`
+      : 'Ele aparece aqui assim que tiver internet. Se nunca foi preparado, ligue o cabo USB.');
     heroi.append(aparelho(0, 'apagado'), h, p, a.ligacao === 'ausente' ? botao('Preparar pelo cabo', janelas.preparar, { estilo: 'grande' })
       : botao('Tentar de novo', reconectar, { estilo: 'grande' }));
   } else {
@@ -56,6 +67,9 @@ function inicio(a, e) {
     heroi.append(aparelho(e.bateria, a.pede ? 'pede' : ''), h, p, botao(a.pede ? 'Ajudar' : 'Ver a tela', () => abrir(), { estilo: 'cheio grande', img: 'tela' }));
     if (!e.acessibilidade) heroi.append(faixa('Tocar e desenhar está desligado no celular.', botao('Preparar', janelas.preparar)));
     else if (!e.captura_direta) heroi.append(faixa('O Android ainda pergunta antes de mostrar a tela.', botao('Resolver pelo cabo', janelas.preparar)));
+    else if (!app.cfg.tem_copia) heroi.append(faixa('Se este computador quebrar, os celulares se perdem.', botao('Criar senha', janelas.senha)));
+    const alertas = (a.alertas ?? []).filter((x) => x.app || !/^(bateria|espaco)$/.test(x.chave) && e.acessibilidade);
+    for (const x of alertas.slice(0, 3)) heroi.append(faixa(x.texto, x.app ? botao('Ver', () => janelas.verApp(a, x, abrir)) : null));
     const nova = e.versao < (app.versoes?.app?.codigo ?? 0);
     partes.push(colunas([
       ['Bateria', `${e.bateria}%`, e.carregando ? 'Carregando' : e.bateria < 20 ? 'Precisa carregar' : 'Fora da tomada'],
@@ -90,11 +104,14 @@ listen('aparelho', ({ payload: { id, dados } }) => {
     const caiu = online(a) && dados.ligacao !== 'pronta';
     a.ligacao = dados.ligacao;
     a.erro = dados.erro ?? '';
+    if (dados.visto) a.visto = dados.visto;
     if (caiu) {
       a.reabrir = emAjuda(a);
-      a.modo = 'parado'; a.abrindo = false;
+      a.modo = 'parado'; a.abrindo = a.parada = false;
+      if (a === app.atual) voz.calar(a.reabrir ? 'A conversa caiu junto com a conexão.' : '');
     }
   }
+  if (dados.alertas) a.alertas = dados.alertas;
   if (dados.msg) receber(a, dados.msg);
   mostrar();
 });
@@ -111,6 +128,7 @@ function receber(a, m) {
       a.modo = m.modo;
       a.abrindo = false;
       if (daVez && m.modo === 'video') video.zerar();
+      if (m.modo === 'parado') { a.parada = false; if (daVez) voz.calar(); }
       if (daVez && m.modo === 'parado' && m.motivo) dizer(m.motivo);
       break;
     case 'ajuda':
@@ -122,6 +140,12 @@ function receber(a, m) {
       a.atualizando = m.fase === 'instalando' || m.fase === 'confirmar';
       dizer({ instalando: 'O celular baixou a versão nova e está instalando.', confirmar: 'O celular está esperando uma confirmação do Android ou do Play Protect. Essa janela é protegida e pode não aparecer na sua imagem: peça para tocarem em Atualizar.' }[m.fase] ?? `A atualização falhou: ${m.msg}`);
       break;
+    case 'voz': if (daVez) voz.receber(m); break;
+    case 'parada_em':
+      a.parada = true;
+      setTimeout(() => { a.parada = false; mostrar(); }, m.seg * 1000);
+      break;
+    case 'historico': if (daVez) janelas.mostrarHistorico(a.nome, m.lista); break;
     case 'apps': if (daVez) janelas.listarApps(m.lista); break;
     case 'erro': if (daVez) dizer(m.msg); break;
   }
@@ -138,7 +162,7 @@ async function abrir(vez = 1) {
     encerrar();
     dizer('O celular não respondeu. Tente de novo em instantes.');
   }, 9000);
-  invoke('responder_pedido', { id: a.id, atender: false });
+  invoke('fechar_pedido', { id: a.id });
   a.pede = false; a.abrindo = true;
   video.zerar(); video.apagar();
   mostrar(); video.ajustar(); recomecar();
@@ -152,21 +176,36 @@ async function abrir(vez = 1) {
   } catch (e) { a.abrindo = false; dizer(e); mostrar(); }
 }
 function encerrar() {
+  voz.calar();
   mandar({ t: 'parar' });
-  Object.assign(app.atual, { modo: 'parado', abrindo: false, reabrir: false });
+  Object.assign(app.atual, { modo: 'parado', abrindo: false, reabrir: false, parada: false });
   video.zerar();
   mostrar();
 }
 const reconectar = () => invoke('conectar', { id: app.atual.id }).catch(dizer);
+$('btContinuar').onclick = () => { app.atual.parada = false; mandar({ t: 'continuar' }); mostrar(); };
 $('btEncerrar').onclick = () => encerrar();
 $('qualidade').onchange = () => { if (transmitindo(app.atual)) abrir(); };
-listen('atender', ({ payload: id }) => {
+let aoAbrir = null;
+listen('atender', ({ payload: id }) => { if (app.cfg?.aberta) atender(id); else aoAbrir = id; });
+function atender(id) {
   const a = app.aparelhos.get(id);
   if (!a) return;
   escolher(a);
   if (online(a) && !emAjuda(a)) abrir();
-});
+}
 listen('escondida', () => { if (emAjuda(app.atual)) encerrar(); });
+
+function trancar(sim) {
+  document.body.classList.toggle('trancado', sim);
+  if (sim) document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+}
+listen('trancada', () => { app.cfg.aberta = false; aoAbrir = null; trancar(true); });
+listen('aberta', async () => {
+  await carregar();
+  if (aoAbrir) { const id = aoAbrir; aoAbrir = null; atender(id); }
+});
+$('btDestrancar').onclick = () => invoke('destrancar');
 
 document.querySelectorAll('[data-tecla]').forEach((b) => (b.onclick = () => mandar({ t: 'tecla', k: b.dataset.tecla })));
 $('fTexto').onsubmit = (e) => {
@@ -179,6 +218,7 @@ $('btTirarAviso').onclick = () => mandar({ t: 'aviso', s: '' });
 $('btAdicionar').onclick = janelas.adicionar;
 $('btConfig').onclick = () => janelas.configurar();
 $('btLevar').onclick = janelas.levar;
+$('btSenha').onclick = janelas.senha;
 $('btEditar').onclick = janelas.editar;
 
 let tocando = 0;
@@ -197,11 +237,14 @@ $('menuMais').addEventListener('click', ({ target: b }) => {
     tocar: () => tocar(b),
     volume: () => { mandar({ t: 'volume', tipo: 'toque', pct: 100 }); mandar({ t: 'volume', tipo: 'midia', pct: 100 }); },
     apps: janelas.abrirApps,
+    historico: janelas.historico,
   })[b.dataset.acao]();
 });
 
 async function carregar() {
   app.cfg = await invoke('carregar');
+  trancar(!app.cfg.aberta);
+  $('versao').textContent = `Versão ${app.cfg.versao}`;
   const ids = new Set(app.cfg.aparelhos.map((a) => a.id));
   for (const id of app.aparelhos.keys()) if (!ids.has(id)) app.aparelhos.delete(id);
   for (const a of app.cfg.aparelhos) {
@@ -215,6 +258,7 @@ await carregar();
 await invoke('conectar', { id: null });
 listen('lista', async ({ payload: id }) => {
   await carregar();
+  if (!id) return dizer('Um celular foi removido pelo Painel do celular ou tablet.');
   await invoke('conectar', { id });
   dizer(`${app.aparelhos.get(id)?.nome} foi adicionado pelo Painel do celular ou tablet.`);
 });

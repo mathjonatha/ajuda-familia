@@ -1,5 +1,6 @@
 package br.ajudafamilia.painel
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -15,9 +16,11 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
 import br.ajudafamilia.Atualizador
+import br.ajudafamilia.Fabricante
 import br.ajudafamilia.VersaoNova
 import br.ajudafamilia.comum.R
 import br.ajudafamilia.ui.Tela
@@ -38,21 +41,43 @@ class ServicoPainel : Service(), Ligacao.Ouvinte {
                 setSound(null, null)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             })
+            avisos.createNotificationChannel(NotificationChannel("alertas", "Cuidados com os celulares", NotificationManager.IMPORTANCE_DEFAULT))
             avisos.deleteNotificationChannel("pedido")
         }
+        avisos.cancel(PARADO)
+        h.postDelayed(sumidos, 3 * 60_000)
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(rede)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val n = nova("ligado").setContentTitle("Painel da Família").setContentText("Avisa quando alguém pedir ajuda")
+        val n = nova("ligado").setContentTitle("Painel da Família")
+            .setContentText(if (faltaInicio(this) == null) "Avisa quando alguém pedir ajuda" else "Pode parar de receber pedidos. Toque para arrumar.")
             .setContentIntent(abrir(ListaActivity::class.java, null, 0)).setOngoing(true).setShowWhen(false).build()
         runCatching {
             if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(1, n)
         }
         if ((ligacoes.isEmpty() && familia == null) || intent?.action == RECARREGAR) carregar()
         if (ligacoes.isEmpty() && familia == null) { stopSelf(); return START_NOT_STICKY }
+        agendarVigia(this, 15 * 60_000)
         return START_STICKY
     }
+
+    override fun onTaskRemoved(i: Intent?) = agendarVigia(this, 5_000)
+
+    private val sumidos = object : Runnable {
+        override fun run() {
+            ligacoes.forEach { l ->
+                val fora = l.ausenteDesde > 0 && SystemClock.elapsedRealtime() - l.ausenteDesde > 2 * 60_000
+                if (fora && Alertas.sumiu(this@ServicoPainel, l.aparelho.id))
+                    alertar(l, Alerta("sumido", "Sem dar notícia há mais de 12 horas. Pode estar desligado ou sem internet"))
+            }
+            h.postDelayed(this, 10 * 60_000)
+        }
+    }
+
+    private fun alertar(l: Ligacao, a: Alerta) = avisos.notify((l.aparelho.id + a.chave).hashCode(), nova("alertas")
+        .setContentTitle("Celular de ${l.aparelho.nome}").setContentText(a.texto).setStyle(Notification.BigTextStyle().bigText(a.texto))
+        .setContentIntent(abrir(ListaActivity::class.java, null, 0)).setAutoCancel(true).build())
 
     private fun carregar() {
         val d = Cofre.ler(this)
@@ -62,7 +87,7 @@ class ServicoPainel : Service(), Ligacao.Ouvinte {
             antigas[a.id]?.takeIf { it.serve(d!!, a) }?.also { it.aparelho.nome = a.nome; antigas -= a.id }
                 ?: Ligacao(d!!, a, this).also { it.conectar() }
         }
-        antigas.values.forEach { it.encerrar(); atendido(this, it.aparelho.id); ouvinte?.mudou(it) }
+        antigas.values.forEach { it.encerrar(); Alertas.esquecer(this, it.aparelho.id); atendido(this, it.aparelho.id); ouvinte?.mudou(it) }
         val sala = d?.familia
         if (sala == null || familia?.serve(d, sala) != true) {
             familia?.encerrar()
@@ -72,7 +97,6 @@ class ServicoPainel : Service(), Ligacao.Ouvinte {
         Tela.atualizar()
     }
 
-    private var familia: Ligacao? = null
     private val sincronia = object : Ligacao.Ouvinte {
         override fun mudou(l: Ligacao) { enviados.clear() }
         override fun mensagem(l: Ligacao, m: JSONObject) {
@@ -88,9 +112,11 @@ class ServicoPainel : Service(), Ligacao.Ouvinte {
             val id = a.getString("i")
             if (id !in enviados && f.enviar("adicionar", "a" to a)) enviados += id
         }
+        Cofre.senhaPendente(this)?.let { if (it !in enviados && f.enviar("senha", "c" to it)) enviados += it }
     }
 
     override fun onDestroy() {
+        h.removeCallbacksAndMessages(null)
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(rede) }
         (ligacoes + listOfNotNull(familia)).forEach { it.encerrar() }
         ligacoes = emptyList()
@@ -117,10 +143,18 @@ class ServicoPainel : Service(), Ligacao.Ouvinte {
             "confirmar" -> "O celular está esperando uma confirmação. Peça para tocarem em Atualizar."
             else -> "A atualização falhou: ${m.optString("msg")}"
         }, Toast.LENGTH_LONG).show()
+        if (m.optString("t") == "estado") {
+            val (novos, foram) = Alertas.conferir(this, l.aparelho.id, m)
+            novos.forEach { alertar(l, it) }
+            foram.forEach { avisos.cancel((l.aparelho.id + it).hashCode()) }
+        }
+        if (m.optString("t") == "historico") aoHistorico?.invoke(l, m)
         if (m.optString("t") == "ajuda") {
-            pedidos += l.aparelho.id
-            avisar(l, m.optLong("quando", System.currentTimeMillis()))
-            Tela.atualizar()
+            val id = l.aparelho.id
+            val quando = m.optLong("quando", System.currentTimeMillis())
+            l.enviar("recebi", "quando" to quando)
+            if (recusados[id] == quando) l.enviar("recusar", "quando" to quando)
+            else if (pedidos.put(id, quando) != quando) { avisar(l, quando); Tela.atualizar() }
         }
         if (m.optString("t") == "atendido") { atendido(this, l.aparelho.id); Tela.atualizar() }
         ouvinte?.mensagem(l, m)
@@ -158,7 +192,13 @@ class ServicoPainel : Service(), Ligacao.Ouvinte {
         const val RECARREGAR = "recarregar"
         var ligacoes = emptyList<Ligacao>()
             private set
-        val pedidos = HashSet<String>()
+        private var familia: Ligacao? = null
+        val pedidos = HashMap<String, Long>()
+        private val recusados = HashMap<String, Long>()
+        var aoHistorico: ((Ligacao, JSONObject) -> Unit)? = null
+        const val PARADO = 2
+
+        fun remover(id: String) = familia?.enviar("remover", "i" to id) ?: false
         var esperando = emptySet<String>()
             private set
         var ouvinte: Ligacao.Ouvinte? = null
@@ -187,11 +227,35 @@ class ServicoPainel : Service(), Ligacao.Ouvinte {
         }
 
         fun atendido(ctx: Context, id: String) {
-            pedidos -= id
+            if (pedidos.remove(id) != null && pedidos.isEmpty()) Chamada.parar()
             faixas -= id
-            Chamada.parar()
             PedidoActivity.fechar(id)
             ctx.getSystemService(NotificationManager::class.java).cancel(id.hashCode())
+        }
+
+        fun recusar(ctx: Context, id: String) {
+            pedidos[id]?.let { quando ->
+                recusados[id] = quando
+                ligacoes.firstOrNull { it.aparelho.id == id }?.enviar("recusar", "quando" to quando)
+            }
+            atendido(ctx, id)
+        }
+
+        fun agendarVigia(ctx: Context, em: Long) = ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(
+            AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + em,
+            PendingIntent.getBroadcast(ctx, 3, Intent(ctx, InicioReceiver::class.java), PendingIntent.FLAG_IMMUTABLE))
+
+        private fun avisarParado(ctx: Context) {
+            val g = ctx.getSystemService(NotificationManager::class.java)
+            @Suppress("DEPRECATION")
+            val n = if (Build.VERSION.SDK_INT >= 26) {
+                g.createNotificationChannel(NotificationChannel("alertas", "Cuidados com os celulares", NotificationManager.IMPORTANCE_DEFAULT))
+                Notification.Builder(ctx, "alertas")
+            } else Notification.Builder(ctx)
+            g.notify(PARADO, n.setSmallIcon(R.drawable.ic_aviso).setColor(ctx.getColor(R.color.vermelho))
+                .setContentTitle("O Painel parou de receber pedidos").setContentText("Toque para voltar a receber.").setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(ctx, 0, Intent(ctx, ListaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
         }
 
         fun iniciar(ctx: Context, acao: String? = null) {
@@ -199,15 +263,27 @@ class ServicoPainel : Service(), Ligacao.Ouvinte {
             if (Cofre.ler(ctx) == null) return
             val i = Intent(ctx, ServicoPainel::class.java).setAction(acao)
             runCatching { if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i) }
+                .onFailure { avisarParado(ctx) }
         }
-        fun parar(ctx: Context) { ctx.stopService(Intent(ctx, ServicoPainel::class.java)) }
+        fun faltaInicio(ctx: Context) = Fabricante.faltaInicio(ctx, telas(ctx).getBoolean("inicio", false))
+        fun telaInicioAberta(ctx: Context) = telas(ctx).edit().putBoolean("inicio", true).apply()
+        private fun telas(ctx: Context) = ctx.getSharedPreferences("telas", Context.MODE_PRIVATE)
+
+        fun parar(ctx: Context) {
+            ctx.getSystemService(AlarmManager::class.java).cancel(
+                PendingIntent.getBroadcast(ctx, 3, Intent(ctx, InicioReceiver::class.java), PendingIntent.FLAG_IMMUTABLE))
+            ctx.stopService(Intent(ctx, ServicoPainel::class.java))
+        }
     }
 }
 
 class RecusarReceiver : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, i: Intent) = ServicoPainel.atendido(ctx, i.getStringExtra("id").orEmpty())
+    override fun onReceive(ctx: Context, i: Intent) = ServicoPainel.recusar(ctx, i.getStringExtra("id").orEmpty())
 }
 
 class InicioReceiver : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, i: Intent) = ServicoPainel.iniciar(ctx)
+    override fun onReceive(ctx: Context, i: Intent) {
+        ServicoPainel.iniciar(ctx)
+        if (Cofre.ler(ctx) != null) ServicoPainel.agendarVigia(ctx, 15 * 60_000)
+    }
 }

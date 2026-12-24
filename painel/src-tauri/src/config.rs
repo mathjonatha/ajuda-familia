@@ -10,6 +10,10 @@ pub struct Config {
     pub familiar: String,
     pub aparelhos: Vec<Aparelho>,
     pub familia: Option<Aparelho>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copia: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub apagar: Vec<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -27,6 +31,19 @@ impl Aparelho {
     pub fn bytes_chave(&self) -> Option<[u8; 32]> {
         B64.decode(&self.chave).ok()?.try_into().ok()
     }
+}
+
+impl Config {
+    pub fn trocar_copia(&mut self, nova: String) {
+        self.apagar.retain(|x| *x != nova);
+        if let Some(velha) = self.copia.replace(nova.clone()).filter(|v| *v != nova) { self.apagar.push(velha) }
+    }
+}
+
+pub fn endereco(s: &str) -> String {
+    let s = s.trim().trim_end_matches('/').to_lowercase();
+    let s = s.strip_prefix("https://").unwrap_or(&s);
+    if s.is_empty() || s.contains("://") { s.into() } else { format!("wss://{s}") }
 }
 
 pub fn servidor_valido(s: &str) -> bool {
@@ -92,6 +109,8 @@ mod testes {
     }
     #[test]
     fn enderecos() {
+        for d in ["ajuda.exemplo.com", " https://Ajuda.exemplo.com/ ", "wss://ajuda.exemplo.com"] { assert_eq!(endereco(d), "wss://ajuda.exemplo.com") }
+        assert_eq!(endereco(""), "");
         for ok in ["wss://ajuda.exemplo.com", "ws://127.0.0.1:8787"] { assert!(servidor_valido(ok)) }
         for ruim in ["ws://exemplo.com", "https://a.com", "wss://", "ws://127.0.0.1:x", "wss://a.com/x"] { assert!(!servidor_valido(ruim)) }
     }

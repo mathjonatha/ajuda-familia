@@ -45,6 +45,8 @@ class Transmissor(
     private var descartando = false
     private var taxa = qualidade.bits
     private var ultimaPerda = 0L
+    private var limite = qualidade.bits
+    private var conversando = false
 
     private val aoMudarTela = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) {}
@@ -85,6 +87,12 @@ class Transmissor(
         confirmado = max(confirmado, n)
         while (enviadosEm.isNotEmpty() && enviadosEm.first().first <= confirmado) enviadosEm.removeFirst()
         if (descartando && enviadosEm.size <= 2) pedirChave()
+    }
+
+    fun conversa(sim: Boolean) = h.post {
+        conversando = sim
+        limite = if (sim) minOf(qualidade.bits, 900_000) else qualidade.bits
+        if (taxa > limite) { taxa = limite; parametro(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, taxa) }
     }
 
     fun quadroChave() = h.post { pedirChave() }
@@ -181,7 +189,7 @@ class Transmissor(
         val chave = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
         val agora = SystemClock.elapsedRealtime()
         val atraso = enviadosEm.firstOrNull()?.let { agora - it.second } ?: 0
-        if (!descartando && enviadosEm.size > 6 && atraso > 900) {
+        if (!descartando && enviadosEm.size > (if (conversando) 4 else 6) && atraso > (if (conversando) 500 else 900)) {
             descartando = true
             ultimaPerda = agora
             taxa = max(180_000, (taxa * 0.6).toInt())
@@ -201,8 +209,8 @@ class Transmissor(
 
     private fun ajustarTaxa() {
         if (parado) return
-        if (SystemClock.elapsedRealtime() - ultimaPerda > 6000 && taxa < qualidade.bits) {
-            taxa = minOf(qualidade.bits, (taxa * 1.25).toInt())
+        if (SystemClock.elapsedRealtime() - ultimaPerda > 6000 && taxa < limite) {
+            taxa = minOf(limite, (taxa * 1.25).toInt())
             parametro(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, taxa)
         }
         h.postDelayed(::ajustarTaxa, 3000)
